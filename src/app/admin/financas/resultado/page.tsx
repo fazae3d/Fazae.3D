@@ -1,7 +1,8 @@
 import { Note, ProgressBar, Section, monthLabel } from "@/components/admin/finance-ui";
 import { MonthFilter } from "@/components/admin/month-filter";
 import { CHANNEL_LABELS } from "@/lib/channels";
-import { channelResults, expenseCategoryBreakdown, growthGoal, investmentPayback, monthlyResults, simplifiedDRE } from "@/lib/finance-stats";
+import { categoryBreakdown, expenseCategoryLabel } from "@/lib/finance-categories";
+import { channelResults, growthGoal, investmentPayback, monthlyResults, simplifiedDRE } from "@/lib/finance-stats";
 import { formatPrice } from "@/lib/format";
 import { meiYearProgress } from "@/lib/mei";
 import { round2 } from "@/lib/money";
@@ -15,10 +16,10 @@ function previousMonthKey(key: string) {
 
 const num = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
-const pct = (value: number, base: number) => (base > 0 ? `${Math.round((value / base) * 100)}%` : "-");
+const pct = (value: number, base: number) => (base > 0 ? `${Math.round((value / base) * 100)}%` : "sem receita");
 
 function change(current: number, previous: number) {
-  if (previous === 0) return current === 0 ? "-" : "novo";
+  if (previous === 0) return current === 0 ? "igual" : "novo";
   const value = Math.round(((current - previous) / Math.abs(previous)) * 100);
   return `${value >= 0 ? "+" : ""}${value}%`;
 }
@@ -60,7 +61,7 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
 
   const monthly = monthlyResults(d.orders, d.expenses, new Date(), 12);
   const channelRows = channelResults(orders);
-  const categories = expenseCategoryBreakdown(expenses);
+  const categories = categoryBreakdown(expenses, d.categoryNames);
   const maxCategory = Math.max(1, ...categories.map((c) => c.total));
   // Payback, meta e limite do MEI olham o período todo.
   const payback = investmentPayback(d.orders, d.expenses);
@@ -128,7 +129,7 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
               {operating.map((e) => (
                 <li key={e.id} className="flex items-center justify-between gap-3 py-1.5">
                   <span className="min-w-0 truncate">
-                    {new Date(e.purchaseDate).toLocaleDateString("pt-BR", { timeZone: "UTC" })} · {e.description}
+                    {new Date(e.purchaseDate).toLocaleDateString("pt-BR", { timeZone: "UTC" })} · {e.description} <span className="text-graphite">({expenseCategoryLabel(e, d.categoryNames)})</span>
                   </span>
                   <span className="shrink-0">{formatPrice(e.totalValue)}</span>
                 </li>
@@ -164,7 +165,7 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
                   <td className="px-4 py-2.5 text-right text-graphite">{formatPrice(m.opex)}</td>
                   <td className="px-4 py-2.5 text-right text-graphite">{formatPrice(m.equipment)}</td>
                   <td className={`px-4 py-2.5 text-right font-medium ${m.profit >= 0 ? "text-petrol" : "text-red-500"}`}>{formatPrice(m.profit)}</td>
-                  <td className="px-4 py-2.5 text-right text-graphite">{m.marginPct !== null ? `${Math.round(m.marginPct)}%` : "-"}</td>
+                  <td className="px-4 py-2.5 text-right text-graphite">{m.marginPct !== null ? `${Math.round(m.marginPct)}%` : "sem receita"}</td>
                 </tr>
               ))}
             </tbody>
@@ -208,7 +209,7 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
         <Section title={`Gastos por categoria (${selectedMonth ? monthLabel(selectedMonth) : "total"})`}>
           <ul className="space-y-3 border border-mist p-5">
             {categories.map((c) => (
-              <li key={c.category}>
+              <li key={c.key}>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-ink">{c.label}</span>
                   <span className="text-graphite">{formatPrice(c.total)}</span>

@@ -111,6 +111,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/admin/financas/receber", label: "A receber" },
       { href: "/admin/financas/caixa", label: "Caixa" },
       { href: "/admin/financas/resultado", label: "Resultado" },
+      { href: "/admin/financas/cadastros", label: "Cadastros" },
     ],
     // O "Lucro por produto" saiu do menu: sem custos na ficha técnica a margem aparece falsa (100%). A tela continua existindo.
     extraMatch: ["/admin/lucratividade"],

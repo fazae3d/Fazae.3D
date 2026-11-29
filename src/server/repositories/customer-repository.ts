@@ -43,6 +43,7 @@ function toOrder(row: Prisma.OrderGetPayload<object>): Order {
     productionDeadline: row.productionDeadline?.toISOString() ?? undefined,
     depositAmount: row.depositAmount,
     deliveredAt: row.deliveredAt?.toISOString(),
+    paymentDueDate: row.paymentDueDate ? row.paymentDueDate.toISOString().slice(0, 10) : undefined,
   };
 }
 

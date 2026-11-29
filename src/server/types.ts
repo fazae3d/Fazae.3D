@@ -103,6 +103,8 @@ export type Order = {
   productionDeadline?: string;
   /** Sinal já recebido, saldo a receber é calculado (total - depositAmount), não armazenado. Defaults to 0. */
   depositAmount?: number;
+  /** Dia combinado com o cliente para pagar o saldo (AAAA-MM-DD). */
+  paymentDueDate?: string;
   /** Quando foi marcado como entregue (preenchido a partir da entrega automática do pós-venda). */
   deliveredAt?: string;
   /** True when checkout already deducted stock for this order, so cancelling it must give the stock back. */
@@ -189,6 +191,8 @@ export type Expense = {
   cardName?: string;
   /** Valor real de parcelas ajustadas (juros): número da parcela → valor. */
   installmentAmounts?: Record<string, number>;
+  /** Categoria detalhada (Finanças, Cadastros); `category` guarda o grupo do resultado dela. */
+  categoryId?: string;
   createdAt: string;
 };
 

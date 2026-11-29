@@ -6,7 +6,10 @@ import { DEFAULT_RULES } from "@/lib/store-rules";
 import { storeDayKey } from "@/lib/store-time";
 import { fallbackExpenses, fallbackOrders } from "@/server/demo-fallback";
 import { getAllConsignmentVisits } from "@/server/repositories/consignment-repository";
+import { categoryNameMap } from "@/lib/finance-categories";
 import { getAllExpenses } from "@/server/repositories/expense-repository";
+import { getAllFinanceCards, type FinanceCard } from "@/server/repositories/finance-card-repository";
+import { getAllFinanceCategories, type FinanceCategory } from "@/server/repositories/finance-category-repository";
 import { getAllOrderPayments, getAllOrders } from "@/server/repositories/order-repository";
 import { generateDueRecurringExpenses, getAllRecurringExpenses } from "@/server/repositories/recurring-expense-repository";
 import { getSettings } from "@/server/repositories/settings-repository";
@@ -23,6 +26,9 @@ export type FinanceData = {
   finance: typeof DEFAULT_RULES.finance;
   autoPay: boolean;
   cash: CashPosition;
+  categories: FinanceCategory[];
+  categoryNames: Record<string, string>;
+  cards: FinanceCard[];
   /** Parcelas e faturas que vencem nos próximos 30 dias e ainda não foram pagas. */
   committed30: number;
 };
@@ -34,13 +40,15 @@ export type FinanceData = {
 export async function loadFinanceData(): Promise<FinanceData> {
   const today = storeDayKey(new Date());
   await withReadFallback(() => generateDueRecurringExpenses(today), 0);
-  const [salesOrders, expenses, visits, payments, settings, recurring] = await Promise.all([
+  const [salesOrders, expenses, visits, payments, settings, recurring, categories, cards] = await Promise.all([
     withReadFallback(() => getAllOrders(), fallbackOrders),
     withReadFallback(() => getAllExpenses(), fallbackExpenses),
     withReadFallback(() => getAllConsignmentVisits(), []),
     withReadFallback(() => getAllOrderPayments(), []),
     withReadFallback(() => getSettings(), null),
     withReadFallback(() => getAllRecurringExpenses(), []),
+    withReadFallback(() => getAllFinanceCategories(), []),
+    withReadFallback(() => getAllFinanceCards(), []),
   ]);
   const orders = [...salesOrders, ...consignmentVisitsAsOrders(visits)];
   const finance = settings?.rules.finance ?? DEFAULT_RULES.finance;
@@ -55,5 +63,5 @@ export async function loadFinanceData(): Promise<FinanceData> {
     today,
     autoPayInstallments: autoPay,
   });
-  return { today, orders, expenses, payments, recurring, settings, finance, autoPay, cash, committed30: committedWithin(expenses, today, 30, autoPay) };
+  return { today, orders, expenses, payments, recurring, settings, finance, autoPay, cash, categories, categoryNames: categoryNameMap(categories), cards, committed30: committedWithin(expenses, today, 30, autoPay) };
 }

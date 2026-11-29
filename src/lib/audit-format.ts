@@ -30,6 +30,8 @@ export const AUDITED_MODELS: Record<string, ModelInfo> = {
   AdditionalCost: { label: "Custo extra", pk: "id", nameField: "name", restorableUpdate: true, restorableDelete: true },
   Expense: { label: "Gasto", pk: "id", nameField: "description", restorableUpdate: true, restorableDelete: true },
   RecurringExpense: { label: "Gasto recorrente", pk: "id", nameField: "description", restorableUpdate: true, restorableDelete: true },
+  FinanceCategory: { label: "Categoria de gasto", pk: "id", nameField: "name", restorableUpdate: true, restorableDelete: true },
+  FinanceCard: { label: "Cartão", pk: "id", nameField: "name", restorableUpdate: true, restorableDelete: true },
   Customer: { label: "Cliente", pk: "id", nameField: "name", restorableUpdate: true, restorableDelete: false },
   Consignee: { label: "Lojista", pk: "id", nameField: "name", restorableUpdate: true, restorableDelete: false },
   ConsignmentItem: { label: "Peças com o lojista", pk: "id", restorableUpdate: false, restorableDelete: false },
@@ -143,6 +145,12 @@ export function rowName(model: string, row: Row | null | undefined): string | nu
 /* ---------- apresentação em português ---------- */
 
 const FIELD_LABELS: Record<string, string> = {
+  bucket: "Grupo no resultado",
+  closingDay: "Dia de fechamento da fatura",
+  dueDay: "Dia de vencimento da fatura",
+  sortOrder: "Ordem",
+  categoryId: "Categoria",
+  paymentDueDate: "Data combinada para pagar",
   name: "Nome",
   price: "Preço",
   compareAtPrice: "Preço antes da oferta",
@@ -299,6 +307,8 @@ export const EVENT_LABELS: Record<string, string> = {
   "pedido.excluir": "Excluiu o pedido",
   "pedido.pago": "Marcou pedido(s) como pago(s)",
   "pedido.pagamento": "Registrou ou corrigiu um pagamento",
+  "pedido.vencimento": "Combinou a data de pagamento do pedido",
+  "gasto.cartao": "Informou o cartão de uma compra",
   "pedido.producao": "Alterou a produção do pedido",
   "produto.excluir": "Excluiu o produto",
   "orcamento.criar": "Criou o orçamento",

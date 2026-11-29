@@ -1,6 +1,6 @@
 import { InstallmentPayButton } from "@/components/admin/installment-pay-button";
 import { Badge, formatDay } from "@/components/admin/finance-ui";
-import { CATEGORY_LABELS } from "@/lib/finance-stats";
+import { expenseCategoryLabel } from "@/lib/finance-categories";
 import { formatPrice } from "@/lib/format";
 import { paymentMethodLabel, type PayableRow } from "@/lib/installments";
 import { payableStatus } from "@/lib/payables";
@@ -12,12 +12,12 @@ const STATUS_BADGE = {
   aberta: { tone: "neutral", label: "Em aberto" },
 } as const;
 
-function metaLine(row: PayableRow, today: string) {
+function metaLine(row: PayableRow, today: string, names: Record<string, string>) {
   const parts: string[] = [];
   if (row.simple) parts.push(`Pago em ${formatDay(row.day)}`);
   else if (row.paid) parts.push(row.paidOn ? `Paga em ${formatDay(row.paidOn)}${row.paidOn < row.day ? " (antecipada)" : ""}` : row.paidBefore ? "Paga (a parcela seguinte já foi paga)" : `Venceu em ${formatDay(row.day)}`);
   else parts.push(`${row.day < today ? "Venceu" : "Vence"} ${formatDay(row.day)}`);
-  parts.push(CATEGORY_LABELS[row.category]);
+  parts.push(expenseCategoryLabel(row, names));
   const method = paymentMethodLabel(row.paymentMethod);
   if (method) parts.push(`${method}${row.cardName ? ` ${row.cardName}` : ""}`);
   else if (row.cardName) parts.push(row.cardName);
@@ -28,7 +28,7 @@ function metaLine(row: PayableRow, today: string) {
  * Lista de contas: uma linha por conta, parcela ou fatura, com o estado (paga, atrasada, vence hoje, em aberto) e o botão de marcar
  * como paga escolhendo o dia em que saiu o dinheiro. Gasto simples (Pix, dinheiro, débito) já nasce pago e não tem botão.
  */
-export function PayableList({ rows, today }: { rows: PayableRow[]; today: string }) {
+export function PayableList({ rows, today, categoryNames = {} }: { rows: PayableRow[]; today: string; categoryNames?: Record<string, string> }) {
   return (
     <ul className="divide-y divide-mist border-y border-mist text-sm">
       {rows.map((row) => {
@@ -40,7 +40,7 @@ export function PayableList({ rows, today }: { rows: PayableRow[]; today: string
                 {row.description}
                 {row.of > 1 ? ` (${row.number}/${row.of})` : ""}
               </p>
-              <p className="text-xs text-graphite">{metaLine(row, today)}</p>
+              <p className="text-xs text-graphite">{metaLine(row, today, categoryNames)}</p>
             </div>
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
               <Badge tone={status.tone}>{status.label}</Badge>

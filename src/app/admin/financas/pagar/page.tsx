@@ -3,13 +3,15 @@ import { EmptyBlock, FilterChip, KpiCard, Note, Section, formatDay, monthLabel }
 import { ExpenseManager } from "@/components/admin/expense-manager";
 import { MonthFilter } from "@/components/admin/month-filter";
 import { PayableList } from "@/components/admin/payable-list";
+import { AssignCardList, type UnnamedPurchase } from "@/components/admin/assign-card-list";
 import { PayInvoiceButton } from "@/components/admin/pay-invoice-button";
 import { RecurringExpenseManager } from "@/components/admin/recurring-expense-manager";
 import { formatPrice } from "@/lib/format";
 import { addDaysToDay, payableRows } from "@/lib/installments";
 import { round2 } from "@/lib/money";
 import { PAYABLE_FILTERS, UNNAMED_CARD, cardInvoices, parsePayableFilter, payableCounts, payableMatches, sortPayables } from "@/lib/payables";
-import { loadFinanceData } from "@/server/finance-data";
+import { suggestRecurring, type RecurringSuggestion } from "@/lib/recurring-suggestions";
+import { loadFinanceData, type FinanceData } from "@/server/finance-data";
 
 const VIEWS = [
   { key: "contas", label: "Contas" },
@@ -93,7 +95,7 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
                 <p className="mb-2 text-sm">
                   <strong>{formatPrice(round2(shown.reduce((sum, r) => sum + r.amount, 0)))}</strong> <span className="text-graphite">em {shown.length} linha(s)</span>
                 </p>
-                <PayableList rows={shown} today={today} />
+                <PayableList rows={shown} today={today} categoryNames={d.categoryNames} />
                 {filter === "pagas" && filtered.length > PAID_LIMIT ? <Note>Mostrando as {PAID_LIMIT} mais recentes de {filtered.length}. Veja todas em Todas as despesas.</Note> : null}
               </>
             );
@@ -107,12 +109,12 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
       ) : null}
 
       {view === "faturas" ? (
-        <FaturasView rows={rows} today={today} />
+        <FaturasView rows={rows} today={today} d={d} />
       ) : null}
 
       {view === "recorrentes" ? (
         <Section title="Despesas que se repetem todo mês" hint="Energia, chip, assinaturas (como Vercel e Uazapi): lançadas sozinhas, uma por mês, no dia escolhido.">
-          <RecurringExpenseManager items={d.recurring} currentMonth={month} />
+          <RecurringExpenseManager items={d.recurring} currentMonth={month} categories={d.categories} suggestions={recurringSuggestions(d)} />
         </Section>
       ) : null}
 
@@ -121,10 +123,25 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
   );
 }
 
-function FaturasView({ rows, today }: { rows: ReturnType<typeof payableRows>; today: string }) {
+/** Sugestões de despesa recorrente: as que se repetem nos lançamentos e o DAS do MEI (vence todo dia 20), se ainda não houver. */
+function recurringSuggestions(d: FinanceData): RecurringSuggestion[] {
+  const found = suggestRecurring(d.expenses, d.recurring);
+  const hasDas = [...d.recurring, ...d.expenses].some((x) => /\bdas\b/i.test(x.description));
+  if (d.finance.meiAnnualLimit > 0 && !hasDas) {
+    found.push({ description: "DAS do MEI", amount: 0, dayOfMonth: 20, category: "operacional", categoryId: "fcat_impostos", months: [], reason: "Imposto mensal do MEI, vence todo dia 20. Informe o valor da guia." });
+  }
+  return found;
+}
+
+function FaturasView({ rows, today, d }: { rows: ReturnType<typeof payableRows>; today: string; d: FinanceData }) {
   const invoices = cardInvoices(rows);
   const unnamed = invoices.filter((i) => !i.named);
   const unnamedCount = unnamed.reduce((sum, i) => sum + i.rows.length, 0);
+  const unnamedIds = new Set(unnamed.flatMap((i) => i.rows.map((r) => r.expenseId)));
+  const unnamedPurchases: UnnamedPurchase[] = d.expenses
+    .filter((e) => unnamedIds.has(e.id))
+    .map((e) => ({ id: e.id, description: e.description, total: e.totalValue, installments: e.installments ?? 1, purchaseDay: e.purchaseDate.slice(0, 10) }));
+  const cardNames = d.cards.filter((c) => c.active).map((c) => c.name);
   const months = [...new Set(invoices.map((i) => i.month))];
 
   if (invoices.length === 0) {
@@ -134,11 +151,13 @@ function FaturasView({ rows, today }: { rows: ReturnType<typeof payableRows>; to
     <>
       {unnamedCount > 0 ? (
         <div className="mb-6 border border-sand/50 bg-sand/10 px-4 py-3 text-xs text-sand">
-          {unnamedCount} parcela(s) de compras no cartão estão sem o nome do cartão e ficam juntas em “{UNNAMED_CARD}”. Para separar a fatura de cada cartão, abra{" "}
-          <Link href="/admin/financas/pagar?ver=despesas" className="underline">
-            Todas as despesas
-          </Link>{" "}
-          e informe o cartão na compra.
+          {unnamedCount} parcela(s) de compras no cartão estão sem o nome do cartão e ficam juntas em “{UNNAMED_CARD}”. Escolha o cartão de cada compra abaixo para separar a fatura de cada um.
+        </div>
+      ) : null}
+      {unnamedPurchases.length > 0 ? (
+        <div className="mb-8">
+          <h2 className="label-caps mb-2 text-[11px] text-graphite">Compras sem cartão ({unnamedPurchases.length})</h2>
+          <AssignCardList purchases={unnamedPurchases} cards={cardNames} />
         </div>
       ) : null}
       <div className="space-y-8">
@@ -175,7 +194,7 @@ function FaturasView({ rows, today }: { rows: ReturnType<typeof payableRows>; to
                       <details className="mt-2 text-xs">
                         <summary className="cursor-pointer text-petrol">Ver as compras desta fatura</summary>
                         <div className="mt-2">
-                          <PayableList rows={inv.rows} today={today} />
+                          <PayableList rows={inv.rows} today={today} categoryNames={d.categoryNames} />
                         </div>
                       </details>
                     </li>
@@ -191,7 +210,7 @@ function FaturasView({ rows, today }: { rows: ReturnType<typeof payableRows>; to
   );
 }
 
-function ExpensesView({ d, selectedMonth }: { d: Awaited<ReturnType<typeof loadFinanceData>>; selectedMonth: string }) {
+function ExpensesView({ d, selectedMonth }: { d: FinanceData; selectedMonth: string }) {
   // Gastos são datas sem horário (meia-noite UTC): valem pelo calendário, sem deslocar fuso.
   const expenseMonth = (e: { purchaseDate: string }) => new Date(e.purchaseDate).toISOString().slice(0, 7);
   const monthKeys = Array.from(new Set([...d.expenses.map(expenseMonth), d.today.slice(0, 7)])).sort((a, b) => b.localeCompare(a));
@@ -206,7 +225,7 @@ function ExpensesView({ d, selectedMonth }: { d: Awaited<ReturnType<typeof loadF
           {expenses.length} despesa(s), somando <strong className="text-ink">{formatPrice(total)}</strong>, pela data da compra.
         </p>
       </div>
-      <ExpenseManager expenses={expenses} today={d.today} autoPay={d.autoPay} />
+      <ExpenseManager expenses={expenses} today={d.today} autoPay={d.autoPay} categories={d.categories} cards={d.cards} />
     </>
   );
 }

@@ -11,6 +11,7 @@ export type RecurringExpense = {
   startMonth: string;
   active: boolean;
   lastGeneratedMonth?: string;
+  categoryId?: string;
 };
 
 function toRecurring(row: {
@@ -22,6 +23,7 @@ function toRecurring(row: {
   startMonth: string;
   active: boolean;
   lastGeneratedMonth: string | null;
+  categoryId: string | null;
 }): RecurringExpense {
   return {
     id: row.id,
@@ -32,6 +34,7 @@ function toRecurring(row: {
     startMonth: row.startMonth,
     active: row.active,
     lastGeneratedMonth: row.lastGeneratedMonth ?? undefined,
+    categoryId: row.categoryId ?? undefined,
   };
 }
 
@@ -40,7 +43,7 @@ export async function getAllRecurringExpenses(): Promise<RecurringExpense[]> {
   return rows.map(toRecurring);
 }
 
-export type RecurringInput = { description: string; category: ExpenseCategory; amount: number; dayOfMonth: number; startMonth: string };
+export type RecurringInput = { description: string; category: ExpenseCategory; amount: number; dayOfMonth: number; startMonth: string; categoryId?: string };
 
 export async function createRecurringExpense(input: RecurringInput): Promise<RecurringExpense> {
   return toRecurring(await db.recurringExpense.create({ data: input }));
@@ -49,7 +52,7 @@ export async function createRecurringExpense(input: RecurringInput): Promise<Rec
 export async function updateRecurringExpense(id: string, input: RecurringInput): Promise<RecurringExpense | null> {
   const existing = await db.recurringExpense.findUnique({ where: { id } });
   if (!existing) return null;
-  return toRecurring(await db.recurringExpense.update({ where: { id }, data: input }));
+  return toRecurring(await db.recurringExpense.update({ where: { id }, data: { ...input, categoryId: input.categoryId ?? null } }));
 }
 
 /**
@@ -95,6 +98,7 @@ export async function generateDueRecurringExpenses(today: string): Promise<numbe
         data: {
           description: t.description,
           category: t.category,
+          categoryId: t.categoryId,
           totalValue: t.amount,
           purchaseDate: new Date(`${occurrenceDay(month, t.dayOfMonth)}T00:00:00.000Z`),
           notes: "Lançada automaticamente (despesa recorrente)",

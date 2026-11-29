@@ -104,7 +104,7 @@ export type StatementEntry = {
 };
 
 /** Extrato do caixa: entradas e saídas em ordem cronológica inversa (mais recente primeiro), de um mês ou de tudo. */
-export function cashStatement(receipts: ReceiptEvent[], outflows: CashOutflowRow[], month: string | null): StatementEntry[] {
+export function cashStatement(receipts: ReceiptEvent[], outflows: CashOutflowRow[], month: string | null, categoryNames: Record<string, string> = {}): StatementEntry[] {
   const inMonth = (day: string) => !month || day.slice(0, 7) === month;
   const entries: StatementEntry[] = [
     ...receipts
@@ -127,7 +127,7 @@ export function cashStatement(receipts: ReceiptEvent[], outflows: CashOutflowRow
         kind: "saida" as const,
         title: o.description,
         detail: [
-          CATEGORY_LABELS[o.category],
+          (o.categoryId ? categoryNames[o.categoryId] : undefined) ?? CATEGORY_LABELS[o.category],
           paymentMethodLabel(o.paymentMethod) ? `${paymentMethodLabel(o.paymentMethod)}${o.cardName ? ` ${o.cardName}` : ""}` : null,
           o.of > 1 ? `parcela ${o.number}/${o.of}` : null,
         ]
@@ -146,6 +146,8 @@ export type ForecastPoint = {
   to: string;
   /** Contas que vencem nessa semana (na primeira, inclui as atrasadas). */
   due: number;
+  /** Recebimentos combinados para essa semana (na primeira, inclui os já combinados para dias que passaram). */
+  expected: number;
   /** Saldo no fim da semana, se nada mais entrar. */
   balance: number;
 };
@@ -162,17 +164,19 @@ export type CashForecast = {
 
 /**
  * Previsão do saldo semana a semana: parte do que há em caixa hoje e desconta as contas ainda não pagas (as atrasadas contam já na
- * primeira semana). NÃO conta vendas novas nem recebimentos futuros: mostra até onde o caixa segura só com o que já foi lançado.
+ * primeira semana). Sem `inflows`, NÃO conta vendas novas nem recebimentos futuros: mostra até onde o caixa segura só com o que já foi
+ * lançado. Com `inflows` (saldos de pedidos com data combinada), soma esses recebimentos na semana combinada.
  */
-export function projectCash(balance: number, unpaid: { day: string; amount: number }[], today: string, weeks = 8): CashForecast {
+export function projectCash(balance: number, unpaid: { day: string; amount: number }[], today: string, weeks = 8, inflows: { day: string; amount: number }[] = []): CashForecast {
   const points: ForecastPoint[] = [];
   let running = round2(balance);
   for (let w = 0; w < weeks; w += 1) {
     const from = addDaysToDay(today, w * 7);
     const to = addDaysToDay(today, w * 7 + 6);
     const due = round2(unpaid.filter((u) => u.day <= to && (w === 0 || u.day >= from)).reduce((sum, u) => sum + u.amount, 0));
-    running = round2(running - due);
-    points.push({ index: w, from, to, due, balance: running });
+    const expected = round2(inflows.filter((u) => u.day <= to && (w === 0 || u.day >= from)).reduce((sum, u) => sum + u.amount, 0));
+    running = round2(running - due + expected);
+    points.push({ index: w, from, to, due, expected, balance: running });
   }
   const lowest = points.reduce<ForecastPoint | null>((min, p) => (min === null || p.balance < min.balance ? p : min), null);
   return {

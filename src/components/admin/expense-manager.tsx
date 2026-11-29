@@ -17,14 +17,11 @@ import {
   defaultCardDueDay,
   paymentMethodLabel,
 } from "@/lib/installments";
+import { cardFirstDue } from "@/lib/card-billing";
+import { DEFAULT_CATEGORY_ID, categoryNameMap, expenseCategoryLabel, type CategoryLite } from "@/lib/finance-categories";
 import type { Expense, ExpenseCategory } from "@/server/types";
 
-const CATEGORY_OPTIONS: { value: ExpenseCategory; label: string }[] = [
-  { value: "equipamento", label: "Equipamento" },
-  { value: "material", label: "Material/Insumo" },
-  { value: "embalagem", label: "Embalagem" },
-  { value: "operacional", label: "Operacional" },
-];
+type CardLite = { name: string; closingDay?: number; dueDay?: number; active: boolean };
 
 const INPUT = "border border-mist bg-transparent px-3 py-2 text-sm outline-none focus:border-petrol";
 const LABEL = "label-caps text-[11px] text-graphite";
@@ -37,10 +34,13 @@ function dayLabel(day: string) {
   return new Date(`${day}T00:00:00.000Z`).toLocaleDateString("pt-BR", { timeZone: "UTC" });
 }
 
-export function ExpenseManager({ expenses, today, autoPay = true }: { expenses: Expense[]; today: string; autoPay?: boolean }) {
+export function ExpenseManager({ expenses, today, autoPay = true, categories = [], cards = [] }: { expenses: Expense[]; today: string; autoPay?: boolean; categories?: CategoryLite[]; cards?: CardLite[] }) {
   const router = useRouter();
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState<ExpenseCategory>("material");
+  const defaultCategoryId = categories.find((c) => c.id === DEFAULT_CATEGORY_ID.material)?.id ?? categories[0]?.id ?? "";
+  const [categoryId, setCategoryId] = useState(defaultCategoryId);
+  const names = categoryNameMap(categories);
+  const bucketOf = (id: string): ExpenseCategory => categories.find((c) => c.id === id)?.bucket ?? "material";
   const [quantity, setQuantity] = useState("");
   const [unitValue, setUnitValue] = useState("");
   const [totalValue, setTotalValue] = useState("");
@@ -61,7 +61,9 @@ export function ExpenseManager({ expenses, today, autoPay = true }: { expenses: 
   const parcelado = installmentsNumber > 1;
   const previewEach = parcelado && Number(totalValue) > 0 ? Math.round((Number(totalValue) / installmentsNumber) * 100) / 100 : 0;
   // Nomes de cartão já usados, para sugerir na hora de digitar.
-  const knownCards = [...new Set(expenses.map((e) => e.cardName).filter((c): c is string => Boolean(c)))];
+  const knownCards = [...new Set([...cards.filter((c) => c.active).map((c) => c.name), ...expenses.map((e) => e.cardName).filter((c): c is string => Boolean(c))])];
+  const chosenCard = cards.find((c) => c.name.toLowerCase() === cardName.trim().toLowerCase());
+  const autoDue = isCard && purchaseDate ? cardFirstDue(purchaseDate, chosenCard) : "";
 
   const calcTotal = () => {
     const q = Number(quantity) || 0;
@@ -72,7 +74,7 @@ export function ExpenseManager({ expenses, today, autoPay = true }: { expenses: 
   const resetForm = () => {
     setEditingId(null);
     setDescription("");
-    setCategory("material");
+    setCategoryId(defaultCategoryId);
     setQuantity("");
     setUnitValue("");
     setTotalValue("");
@@ -89,7 +91,7 @@ export function ExpenseManager({ expenses, today, autoPay = true }: { expenses: 
   const startEdit = (expense: Expense) => {
     setEditingId(expense.id);
     setDescription(expense.description);
-    setCategory(expense.category);
+    setCategoryId(expense.categoryId ?? DEFAULT_CATEGORY_ID[expense.category]);
     setQuantity(expense.quantity ? String(expense.quantity) : "");
     setUnitValue(expense.unitValue ? String(expense.unitValue) : "");
     setTotalValue(String(expense.totalValue));
@@ -109,7 +111,8 @@ export function ExpenseManager({ expenses, today, autoPay = true }: { expenses: 
     setSubmitting(true);
     const input = {
       description: description.trim(),
-      category,
+      category: bucketOf(categoryId),
+      categoryId: categoryId || undefined,
       quantity: quantity ? Number(quantity) : undefined,
       unitValue: unitValue ? Number(unitValue) : undefined,
       totalValue: Number(totalValue) || 0,
@@ -156,9 +159,9 @@ export function ExpenseManager({ expenses, today, autoPay = true }: { expenses: 
           </label>
           <Select
             id="exp-category"
-            value={category}
-            onChange={(v) => setCategory(v as ExpenseCategory)}
-            options={CATEGORY_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+            value={categoryId}
+            onChange={setCategoryId}
+            options={categories.filter((c) => c.active || c.id === categoryId).map((c) => ({ value: c.id, label: c.name }))}
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -238,7 +241,11 @@ export function ExpenseManager({ expenses, today, autoPay = true }: { expenses: 
               <input id="exp-first-due" type="date" value={firstDueDate} onChange={(e) => setFirstDueDate(e.target.value)} className={INPUT} />
               <p className="text-[11px] text-graphite">
                 {previewEach ? `${installmentsNumber}x de ${formatPrice(previewEach)}. ` : ""}
-                {firstDueDate ? "Aparece nas Contas do mês no vencimento." : `Em branco: vence em ${dayLabel(defaultCardDueDay(purchaseDate))}, no mesmo dia do mês seguinte.`}
+                {firstDueDate
+                  ? "Aparece em A pagar no vencimento."
+                  : chosenCard?.dueDay
+                    ? `Em branco: vence em ${dayLabel(autoDue)}, pelo fechamento e vencimento cadastrados do ${chosenCard.name}.`
+                    : `Em branco: vence em ${dayLabel(defaultCardDueDay(purchaseDate))}, no mesmo dia do mês seguinte. Cadastre o dia de fechamento e de vencimento do cartão em Cadastros para acertar a data.`}
               </p>
             </div>
           </>
@@ -280,7 +287,7 @@ export function ExpenseManager({ expenses, today, autoPay = true }: { expenses: 
                 <div className="min-w-0">
                   <p className="truncate text-ink">{expense.description}</p>
                   <p className="text-xs text-graphite">
-                    {CATEGORY_OPTIONS.find((c) => c.value === expense.category)?.label} · {dayLabel(expense.purchaseDate.slice(0, 10))}
+                    {expenseCategoryLabel(expense, names)} · {dayLabel(expense.purchaseDate.slice(0, 10))}
                     {expense.quantity ? ` · ${expense.quantity}x` : ""}
                     {method ? ` · ${method}${expense.cardName ? ` ${expense.cardName}` : ""}` : ""}
                   </p>

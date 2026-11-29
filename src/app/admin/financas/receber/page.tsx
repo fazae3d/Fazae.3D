@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Badge, EmptyBlock, KpiCard, Note, Section, formatDay } from "@/components/admin/finance-ui";
 import { OpenInConversas } from "@/components/admin/open-in-conversas";
 import { OrderPaymentControls } from "@/components/admin/order-payment-controls";
+import { PaymentDueSetter } from "@/components/admin/payment-due-setter";
 import { withReadFallback } from "@/lib/db-fallback";
 import { CHANNEL_LABELS } from "@/lib/channels";
 import { formatPrice } from "@/lib/format";
@@ -44,12 +45,12 @@ export default async function ReceivablesPage() {
         ) : (
           <ul className="divide-y divide-mist border-y border-mist">
             {rows.map((row) => (
-              <ReceivableItem key={row.orderId} row={row} template={finance.chargeMessage} />
+              <ReceivableItem key={row.orderId} row={row} template={finance.chargeMessage} today={today} />
             ))}
           </ul>
         )}
         <Note>
-          O texto do botão Cobrar fica em Configurações, Regras da loja, Finanças. Ele só abre a conversa com a mensagem pronta, nada é enviado até você apertar Enviar.
+          O texto do botão Cobrar fica em Configurações, Regras da loja, Finanças. Ele só abre a conversa com a mensagem pronta, nada é enviado até você apertar Enviar. Com a data de pagamento combinada, o pedido só aparece como parado depois dela e entra na previsão do Caixa.
         </Note>
       </Section>
 
@@ -126,7 +127,7 @@ export default async function ReceivablesPage() {
   );
 }
 
-function ReceivableItem({ row, template }: { row: ReceivableRow; template: string }) {
+function ReceivableItem({ row, template, today }: { row: ReceivableRow; template: string; today: string }) {
   return (
     <li className="py-3 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -142,7 +143,7 @@ function ReceivableItem({ row, template }: { row: ReceivableRow; template: strin
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3">
-          {row.late ? <Badge tone="warning">Parado</Badge> : null}
+          {row.late ? <Badge tone="warning">{row.dueDay ? "Passou da data combinada" : "Parado"}</Badge> : null}
           <span className="font-display text-lg">{formatPrice(row.balance)}</span>
           <OpenInConversas
             phone={row.customerPhone}
@@ -155,6 +156,9 @@ function ReceivableItem({ row, template }: { row: ReceivableRow; template: strin
         </div>
       </div>
       <OrderPaymentControls id={row.orderId} total={row.total} received={row.received} />
+      <div className="mt-2">
+        <PaymentDueSetter orderId={row.orderId} value={row.dueDay} today={today} />
+      </div>
     </li>
   );
 }

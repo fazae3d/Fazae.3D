@@ -6,6 +6,7 @@ import { cashStatement, projectCash, realizedCashByMonth, receiptEvents } from "
 import { formatPrice } from "@/lib/format";
 import { expenseCashOutflowRows, payableRows } from "@/lib/installments";
 import { round2 } from "@/lib/money";
+import { receivableRows } from "@/lib/receivables";
 import { loadFinanceData } from "@/server/finance-data";
 
 const STATEMENT_LIMIT = 150;
@@ -27,7 +28,14 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const open = payableRows(d.expenses, today, d.autoPay).filter((r) => !r.paid);
   const forecast = cash.configured ? projectCash(cash.balance, open.map((r) => ({ day: r.day, amount: r.amount })), today, 8) : null;
 
-  const statement = cashStatement(receipts, outflows, selected || null);
+  // Saldos com data combinada: dão uma segunda previsão, "com os recebimentos combinados".
+  const agreed = receivableRows(d.orders, today, d.finance.receivableLateDays)
+    .filter((r) => r.dueDay)
+    .map((r) => ({ day: r.dueDay as string, amount: r.balance }));
+  const forecastWithAgreed = cash.configured && agreed.length > 0 ? projectCash(cash.balance, open.map((r) => ({ day: r.day, amount: r.amount })), today, 8, agreed) : null;
+  const agreedTotal = round2(agreed.reduce((sum, r) => sum + r.amount, 0));
+
+  const statement = cashStatement(receipts, outflows, selected || null, d.categoryNames);
   const shown = statement.slice(0, STATEMENT_LIMIT);
   const monthKeys = Array.from(new Set([...receipts.map((r) => r.day.slice(0, 7)), ...outflows.map((o) => o.day.slice(0, 7)), currentMonth])).sort((a, b) => b.localeCompare(a));
   const options = [...monthKeys.map((key) => ({ value: key, label: monthLabel(key) })), { value: "all", label: "Todos os meses" }];
@@ -59,13 +67,18 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
               </div>
               <div>
                 <dt className="text-xs text-graphite">Menor saldo previsto</dt>
-                <dd className={forecast.lowest && forecast.lowest.balance < 0 ? "text-red-500" : ""}>{forecast.lowest ? `${formatPrice(forecast.lowest.balance)} até ${shortDay(forecast.lowest.to)}` : "-"}</dd>
+                <dd className={forecast.lowest && forecast.lowest.balance < 0 ? "text-red-500" : ""}>{forecast.lowest ? `${formatPrice(forecast.lowest.balance)} até ${shortDay(forecast.lowest.to)}` : "sem previsão"}</dd>
               </div>
               <div>
                 <dt className="text-xs text-graphite">Já atrasado</dt>
                 <dd className={forecast.overdue > 0 ? "text-red-500" : ""}>{formatPrice(forecast.overdue)}</dd>
               </div>
             </dl>
+            {forecastWithAgreed && forecastWithAgreed.lowest ? (
+              <p className="mt-3 text-xs text-graphite">
+                Contando os {formatPrice(agreedTotal)} que clientes combinaram de pagar, o menor saldo previsto seria <strong className={forecastWithAgreed.lowest.balance < 0 ? "text-red-500" : "text-ink"}>{formatPrice(forecastWithAgreed.lowest.balance)}</strong> até {shortDay(forecastWithAgreed.lowest.to)}. Datas combinadas se definem em A receber.
+              </p>
+            ) : null}
             {forecast.firstNegative ? (
               <p className="mt-3 text-xs text-red-500">
                 Sem entrar dinheiro novo, o caixa fica negativo até {shortDay(forecast.firstNegative.to)}. <Link href="/admin/financas/pagar" className="underline">Ver contas</Link>

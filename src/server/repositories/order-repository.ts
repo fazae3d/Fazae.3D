@@ -39,6 +39,8 @@ function toOrder(row: OrderRow): Order {
     depositAmount: row.depositAmount,
     stockReserved: row.stockReserved,
     deliveredAt: row.deliveredAt?.toISOString(),
+    // Data sem horário: só o dia (o Date cru não pode ir para a tela).
+    paymentDueDate: row.paymentDueDate ? row.paymentDueDate.toISOString().slice(0, 10) : undefined,
   };
 }
 
@@ -542,4 +544,10 @@ export async function generateUniqueOrderId(): Promise<string> {
     if (!(await db.order.findUnique({ where: { id }, select: { id: true } }))) return id;
   }
   throw new Error("Não foi possível gerar um número de pedido único.");
+}
+
+/** Combina (ou limpa) o dia em que o cliente vai pagar o saldo do pedido. */
+export async function setOrderPaymentDueDate(orderId: string, day: string | null): Promise<boolean> {
+  const result = await db.order.updateMany({ where: { id: orderId }, data: { paymentDueDate: day ? new Date(`${day}T00:00:00.000Z`) : null } });
+  return result.count > 0;
 }

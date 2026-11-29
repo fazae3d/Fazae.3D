@@ -47,6 +47,7 @@ function toExpense(row: {
   paymentMethod: string | null;
   cardName: string | null;
   installmentAmounts: unknown;
+  categoryId: string | null;
   createdAt: Date;
 }): Expense {
   return {
@@ -65,6 +66,7 @@ function toExpense(row: {
     paymentMethod: row.paymentMethod ?? undefined,
     cardName: row.cardName ?? undefined,
     installmentAmounts: parseAmounts(row.installmentAmounts),
+    categoryId: row.categoryId ?? undefined,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -86,6 +88,7 @@ export type CreateExpenseInput = {
   firstDueDate?: string;
   paymentMethod?: string;
   cardName?: string;
+  categoryId?: string;
 };
 
 export async function createExpense(input: CreateExpenseInput): Promise<Expense> {
@@ -119,6 +122,7 @@ export async function updateExpense(id: string, input: CreateExpenseInput): Prom
     data: {
       description: input.description,
       category: input.category,
+      categoryId: input.categoryId ?? null,
       quantity: input.quantity ?? null,
       unitValue: input.unitValue ?? null,
       totalValue: input.totalValue,
@@ -173,4 +177,12 @@ export async function deleteExpense(id: string): Promise<DeleteExpenseResult> {
   if (!existing) return { success: false, error: "Despesa não encontrada." };
   await db.expense.delete({ where: { id } });
   return { success: true };
+}
+
+/** Informa (ou limpa) o cartão de uma compra já lançada, sem mexer em mais nada (vencimentos e parcelas ficam como estão). */
+export async function setExpenseCardName(id: string, cardName: string | null): Promise<UpdateExpenseResult> {
+  const existing = await db.expense.findUnique({ where: { id } });
+  if (!existing) return { success: false, error: "Despesa não encontrada." };
+  const row = await db.expense.update({ where: { id }, data: { cardName: cardName?.trim() || null } });
+  return { success: true, expense: toExpense(row) };
 }

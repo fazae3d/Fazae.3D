@@ -13,6 +13,9 @@ import {
   updateRecurringExpense,
 } from "@/server/repositories/recurring-expense-repository";
 import { setCashBalance } from "@/server/repositories/settings-repository";
+import { getFinanceCardByName } from "@/server/repositories/finance-card-repository";
+import { getCategoryBucket } from "@/server/repositories/finance-category-repository";
+import { cardFirstDue } from "@/lib/card-billing";
 import { storeDayKey } from "@/lib/store-time";
 import { withMutationFallback } from "@/lib/db-fallback";
 import type { Expense } from "@/server/types";
@@ -20,6 +23,7 @@ import type { Expense } from "@/server/types";
 const expenseFormSchema = z.object({
   description: z.string().min(2, "Descreva a despesa."),
   category: z.enum(["equipamento", "material", "embalagem", "operacional"]),
+  categoryId: z.string().max(60).optional(),
   quantity: z.number().min(0).optional(),
   unitValue: z.number().min(0).optional(),
   totalValue: z.number("Informe um valor válido.").min(0.01, "Informe um valor maior que zero."),
@@ -41,6 +45,29 @@ function refreshFinance() {
 }
 
 export type ExpenseFormInput = z.infer<typeof expenseFormSchema>;
+
+/**
+ * Completa o que o formulário não manda: o grupo do resultado vem da categoria escolhida (assim os dois nunca discordam) e, numa compra
+ * no cartão sem vencimento informado, o vencimento sai do dia de fechamento e de vencimento do cartão cadastrado.
+ */
+async function resolveExpense(data: ExpenseFormInput) {
+  const base = normalizeExpense(data);
+  let category = base.category;
+  let categoryId: string | undefined;
+  if (data.categoryId) {
+    const bucket = await getCategoryBucket(data.categoryId);
+    if (bucket) {
+      category = bucket;
+      categoryId = data.categoryId;
+    }
+  }
+  let firstDueDate = base.firstDueDate;
+  if (base.paymentMethod === "cartao" && !firstDueDate && base.cardName) {
+    const card = await getFinanceCardByName(base.cardName);
+    if (card?.dueDay) firstDueDate = cardFirstDue(base.purchaseDate.slice(0, 10), card);
+  }
+  return { ...base, category, categoryId, firstDueDate };
+}
 export type ExpenseMutationResult = { success: true; expense: Expense } | { success: false; error: string };
 
 /**
@@ -80,7 +107,7 @@ export async function createExpenseAction(input: ExpenseFormInput): Promise<Expe
   }
 
   const result = await withMutationFallback(async () => {
-    const expense = await createExpense(normalizeExpense(parsed.data));
+    const expense = await createExpense(await resolveExpense(parsed.data));
     return { success: true, expense } as ExpenseMutationResult;
   });
   if (result.success) refreshFinance();
@@ -100,7 +127,7 @@ export async function updateExpenseAction(id: string, input: ExpenseFormInput): 
   }
 
   const result = await withMutationFallback(async () => {
-    return updateExpense(id, normalizeExpense(parsed.data));
+    return updateExpense(id, await resolveExpense(parsed.data));
   });
   if (result.success) refreshFinance();
   return result;
@@ -162,6 +189,7 @@ export async function deleteExpenseAction(id: string): Promise<DeleteExpenseMuta
 const recurringSchema = z.object({
   description: z.string().trim().min(2, "Descreva a despesa."),
   category: z.enum(["equipamento", "material", "embalagem", "operacional"]),
+  categoryId: z.string().max(60).optional(),
   amount: z.number("Informe um valor válido.").min(0.01, "Informe um valor maior que zero.").max(10_000_000, "Valor alto demais."),
   dayOfMonth: z.number("Informe o dia do mês.").int("Use um dia inteiro.").min(1, "O dia vai de 1 a 31.").max(31, "O dia vai de 1 a 31."),
   startMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Informe o mês em que começa."),
@@ -176,6 +204,13 @@ async function requireAdmin(): Promise<RecurringMutationResult> {
   return { success: true };
 }
 
+/** O grupo do resultado vem da categoria escolhida (assim os dois nunca discordam). */
+async function withBucket<T extends { category: Expense["category"]; categoryId?: string }>(data: T): Promise<T> {
+  if (!data.categoryId) return data;
+  const bucket = await getCategoryBucket(data.categoryId);
+  return bucket ? { ...data, category: bucket } : { ...data, categoryId: undefined };
+}
+
 /** Cria uma despesa que se repete todo mês e já lança as que venceram desde o mês de início. */
 export async function createRecurringExpenseAction(input: RecurringFormInput): Promise<RecurringMutationResult> {
   const denied = await requireAdmin();
@@ -183,7 +218,7 @@ export async function createRecurringExpenseAction(input: RecurringFormInput): P
   const parsed = recurringSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   const result = await withMutationFallback(async () => {
-    await createRecurringExpense(parsed.data);
+    await createRecurringExpense(await withBucket(parsed.data));
     await generateDueRecurringExpenses(storeDayKey(new Date()));
     return { success: true } as RecurringMutationResult;
   });
@@ -197,7 +232,7 @@ export async function updateRecurringExpenseAction(id: string, input: RecurringF
   const parsed = recurringSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   const result = await withMutationFallback(async () => {
-    const updated = await updateRecurringExpense(id, parsed.data);
+    const updated = await updateRecurringExpense(id, await withBucket(parsed.data));
     if (!updated) return { success: false, error: "Despesa recorrente não encontrada." } as RecurringMutationResult;
     await generateDueRecurringExpenses(storeDayKey(new Date()));
     return { success: true } as RecurringMutationResult;

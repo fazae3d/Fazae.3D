@@ -313,12 +313,13 @@ export function billsByMonth(upcoming: UpcomingInstallment[]): MonthlyBill[] {
 
 export type PayableRow = MonthBillRow & {
   category: Expense["category"];
+  categoryId?: string;
   paymentMethod?: string;
   /** Gasto simples (Pix, dinheiro, débito): já saiu do caixa no dia da compra, não há o que pagar. */
   simple: boolean;
 };
 
-type PayableSource = UpcomingSource & Pick<Expense, "category">;
+type PayableSource = UpcomingSource & Pick<Expense, "category"> & { categoryId?: string };
 
 /**
  * Todas as despesas como linhas de pagamento (parcelas, faturas e também os gastos simples, que já nascem pagos), do vencimento mais
@@ -343,6 +344,7 @@ export function payableRows(expenses: PayableSource[], today: string, autoPay = 
           paidBefore: i.paidBefore,
           overdue: !paid && i.day < today,
           category: e.category,
+          categoryId: e.categoryId,
           paymentMethod: e.paymentMethod,
           simple: !scheduled,
         };
@@ -355,6 +357,7 @@ export type CashOutflowRow = {
   expenseId: string;
   description: string;
   category: Expense["category"];
+  categoryId?: string;
   paymentMethod?: string;
   cardName?: string;
   number: number;
@@ -366,7 +369,7 @@ export type CashOutflowRow = {
 
 /** Igual a expenseCashOutflows, mas com a descrição de cada saída (para o extrato do caixa). */
 export function expenseCashOutflowRows(
-  expenses: (InstallmentExpense & { id: string; description: string; category: Expense["category"]; cardName?: string })[],
+  expenses: (InstallmentExpense & { id: string; description: string; category: Expense["category"]; categoryId?: string; cardName?: string })[],
   today: string,
   autoPay = true,
 ): CashOutflowRow[] {
@@ -377,6 +380,7 @@ export function expenseCashOutflowRows(
         expenseId: e.id,
         description: e.description,
         category: e.category,
+        categoryId: e.categoryId,
         paymentMethod: e.paymentMethod,
         cardName: e.cardName,
         number: i.number,

@@ -23,7 +23,9 @@ export type ReceivableRow = {
   /** Dia em que o pedido foi lançado (AAAA-MM-DD). */
   day: string;
   ageDays: number;
-  /** Em aberto há tempo demais (prazo nas Regras da loja). */
+  /** Dia combinado com o cliente para pagar o saldo (AAAA-MM-DD), se houver. */
+  dueDay?: string;
+  /** Parado: passou do dia combinado ou, sem dia combinado, está em aberto há tempo demais (prazo nas Regras da loja). */
   late: boolean;
 };
 
@@ -40,7 +42,8 @@ function toRow(order: Order, today: string, lateDays: number): ReceivableRow {
     balance: orderBalanceDue(order),
     day,
     ageDays,
-    late: ageDays >= lateDays,
+    dueDay: order.paymentDueDate?.slice(0, 10),
+    late: order.paymentDueDate ? order.paymentDueDate.slice(0, 10) < today : ageDays >= lateDays,
   };
 }
 

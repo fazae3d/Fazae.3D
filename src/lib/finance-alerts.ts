@@ -76,7 +76,7 @@ export function buildFinanceAlerts(input: {
       id: "receber-parado",
       level: "warning",
       title: `${n} ${plural(n, "pedido com saldo parado", "pedidos com saldo parado")}: ${formatPrice(round2(input.lateReceivables.reduce((s, r) => s + r.balance, 0)))}`,
-      detail: `O mais antigo é o ${oldest.orderId}, em aberto há ${oldest.ageDays} dias.`,
+      detail: oldest.dueDay ? `O mais atrasado é o ${oldest.orderId}, combinado para ${dayLabel(oldest.dueDay)}.` : `O mais antigo é o ${oldest.orderId}, em aberto há ${oldest.ageDays} dias.`,
       href: "/admin/financas/receber",
       action: "Cobrar",
     });

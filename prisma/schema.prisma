@@ -271,6 +271,8 @@ model Order {
   pixReminderSentAt  DateTime?
   /** Quando foi marcado como "Entregue" (base do pós-venda automático). */
   deliveredAt        DateTime?
+  /** Dia combinado com o cliente para pagar o saldo (data sem horário, meia-noite UTC). Vazio = sem data combinada. */
+  paymentDueDate     DateTime?
   reviews            Review[]
   payments           OrderPayment[]
 
@@ -390,6 +392,9 @@ model RecurringExpense {
   active             Boolean         @default(true)
   /** Último mês já lançado (AAAA-MM), para nunca lançar duas vezes. */
   lastGeneratedMonth String?
+  /** Categoria detalhada (Energia, Assinaturas...); a coluna `category` guarda o grupo do resultado dela. */
+  categoryId         String?
+  financeCategory    FinanceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   createdAt          DateTime        @default(now())
 }
 
@@ -414,10 +419,43 @@ model Expense {
   cardName String?
   /** Valor real de parcelas ajustadas (juros, entrada): { "3": 171.2 }. Sem ajuste, a parcela é o total dividido. */
   installmentAmounts Json?
+  /** Categoria detalhada (Energia, Assinaturas...); a coluna `category` guarda o grupo do resultado dela. */
+  categoryId   String?
+  financeCategory FinanceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   createdAt    DateTime        @default(now())
 
   @@index([purchaseDate])
   @@index([category])
+  @@index([categoryId])
+}
+
+/**
+ * Categoria de gasto editável em Finanças, Cadastros. `bucket` é o grupo do resultado em que ela entra (custo do produto, despesa
+ * operacional, equipamento): o resultado continua somando por grupo e mostra o detalhe por categoria.
+ */
+model FinanceCategory {
+  id         String             @id @default(cuid())
+  name       String
+  bucket     ExpenseCategory
+  active     Boolean            @default(true)
+  sortOrder  Int                @default(0)
+  createdAt  DateTime           @default(now())
+  expenses   Expense[]
+  recurring  RecurringExpense[]
+
+  @@index([active])
+}
+
+/** Cartão de crédito da loja: o dia em que a fatura fecha e o dia em que vence definem o vencimento de cada compra. */
+model FinanceCard {
+  id         String   @id @default(cuid())
+  name       String   @unique
+  /** Dia do mês (1 a 31) em que a fatura fecha; compra depois desse dia entra na fatura seguinte. */
+  closingDay Int?
+  /** Dia do mês (1 a 31) em que a fatura vence. */
+  dueDay     Int?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
 }
 
 /** Avaliação de produto, só pode ser criada por quem tem um pedido entregue com aquele produto. */
