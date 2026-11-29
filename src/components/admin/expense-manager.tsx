@@ -56,6 +56,7 @@ export function ExpenseManager({ expenses, today, autoPay = true }: { expenses: 
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const isCard = paymentMethod === "cartao";
+  const isBoleto = paymentMethod === "boleto";
   const installmentsNumber = isCard ? Math.max(1, Math.floor(Number(installments) || 1)) : 1;
   const parcelado = installmentsNumber > 1;
   const previewEach = parcelado && Number(totalValue) > 0 ? Math.round((Number(totalValue) / installmentsNumber) * 100) / 100 : 0;
@@ -114,10 +115,10 @@ export function ExpenseManager({ expenses, today, autoPay = true }: { expenses: 
       totalValue: Number(totalValue) || 0,
       purchaseDate,
       notes: notes || undefined,
-      paymentMethod: paymentMethod as "pix" | "dinheiro" | "debito" | "cartao",
+      paymentMethod: paymentMethod as "pix" | "dinheiro" | "debito" | "cartao" | "boleto",
       cardName: isCard && cardName.trim() ? cardName.trim() : undefined,
       installments: installmentsNumber,
-      firstDueDate: isCard && firstDueDate ? firstDueDate : undefined,
+      firstDueDate: (isCard || isBoleto) && firstDueDate ? firstDueDate : undefined,
     };
     const result = editingId ? await updateExpenseAction(editingId, input) : await createExpenseAction(input);
     setSubmitting(false);
@@ -190,8 +191,17 @@ export function ExpenseManager({ expenses, today, autoPay = true }: { expenses: 
             Pago com
           </label>
           <Select id="exp-method" value={paymentMethod} onChange={setPaymentMethod} options={PAYMENT_METHODS.map((m) => ({ value: m.value, label: m.label }))} />
-          <p className="text-[11px] text-graphite">Pix, dinheiro e débito saem do caixa no dia da compra.</p>
+          <p className="text-[11px] text-graphite">Pix, dinheiro e débito saem do caixa no dia da compra. Boleto fica em A pagar até você marcar como pago.</p>
         </div>
+        {isBoleto ? (
+          <div className="flex flex-col gap-1.5">
+            <label className={LABEL} htmlFor="exp-boleto-due">
+              Vencimento do boleto
+            </label>
+            <input id="exp-boleto-due" type="date" value={firstDueDate} onChange={(e) => setFirstDueDate(e.target.value)} className={INPUT} />
+            <p className="text-[11px] text-graphite">Aparece em A pagar, e sai do caixa quando você marcar como pago.</p>
+          </div>
+        ) : null}
         {isCard ? (
           <>
             <div className="flex flex-col gap-1.5">
@@ -239,7 +249,7 @@ export function ExpenseManager({ expenses, today, autoPay = true }: { expenses: 
         <button
           type="button"
           onClick={handleSave}
-          disabled={submitting || !description.trim() || !totalValue}
+          disabled={submitting || !description.trim() || !totalValue || (isBoleto && !firstDueDate)}
           className="label-caps border border-ink px-5 py-2.5 text-xs transition-colors hover:bg-ink hover:text-paper disabled:opacity-60"
         >
           {submitting ? "Salvando..." : editingId ? "Salvar alterações" : "Adicionar despesa"}

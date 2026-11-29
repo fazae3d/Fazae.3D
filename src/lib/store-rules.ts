@@ -44,7 +44,19 @@ export type StoreRules = {
     bigFileKeepDays: number;
   };
   reviews: { rewardValue: number; rewardMinSubtotal: number };
-  finance: { growthMultiplier: number; growthMonths: number; autoPayInstallments: boolean };
+  finance: {
+    growthMultiplier: number;
+    growthMonths: number;
+    autoPayInstallments: boolean;
+    /** Conta que vence em até tantos dias aparece em "Precisa de atenção". */
+    dueSoonDays: number;
+    /** Pedido com saldo a receber há tantos dias ou mais é marcado como parado. */
+    receivableLateDays: number;
+    /** Limite de faturamento do MEI no ano (R$); 0 esconde o acompanhamento. */
+    meiAnnualLimit: number;
+    /** Mensagem de cobrança do saldo de um pedido (botão Cobrar em Finanças, A receber). */
+    chargeMessage: string;
+  };
   quote: { validityDays: number; deliveryText: string; paymentText: string; notesText: string; whatsappText: string };
   production: { deadlineBusinessDays: number; alertBusinessDays: number };
   owner: { email: string };
@@ -53,6 +65,11 @@ export type StoreRules = {
 
 /** Variáveis que a mensagem do orçamento por WhatsApp aceita (ver quoteWhatsAppMessage). */
 export const QUOTE_WHATSAPP_VARIABLES = ["nome", "numero", "total", "economia", "validade", "link"] as const;
+
+/** Variáveis que a mensagem de cobrança aceita (ver chargeMessageText em lib/receivables). */
+export const CHARGE_MESSAGE_VARIABLES = ["nome", "pedido", "saldo"] as const;
+
+export const DEFAULT_CHARGE_MESSAGE = "Oi {{nome}}, tudo bem? Passando para lembrar do saldo de {{saldo}} do pedido {{pedido}} da Fazaê 3D. Qualquer dúvida, é só chamar.";
 
 export const DEFAULT_QUOTE_WHATSAPP_TEXT = "{{nome}}, segue o orçamento {{numero}} da Fazaê 3D, no valor de {{total}}. {{economia}} A condição vale até {{validade}}:\n{{link}}";
 
@@ -77,7 +94,7 @@ export const DEFAULT_RULES: StoreRules = {
   storefront: { lowStockThreshold: 5, scarcityThreshold: 2, returnDays: 7 },
   automation: { abandonedCartHours: 2, abandonedCartSecondDays: 3, pendingOrderExpireDays: 4, reactivationDays: 120, reminderCooldownDays: 30, sendGapMinMinutes: 3, sendGapMaxMinutes: 8, queueNoticeAuto: false, productionNoticeAuto: false, readyNoticeAuto: false, mediaKeepDays: 90, bigFileKeepDays: 14 },
   reviews: { rewardValue: 5, rewardMinSubtotal: 30 },
-  finance: { growthMultiplier: 5, growthMonths: 12, autoPayInstallments: true },
+  finance: { growthMultiplier: 5, growthMonths: 12, autoPayInstallments: true, dueSoonDays: 3, receivableLateDays: 7, meiAnnualLimit: 81000, chargeMessage: DEFAULT_CHARGE_MESSAGE },
   quote: {
     validityDays: 7,
     deliveryText: "7 a 10 dias úteis após a confirmação do pagamento.",
@@ -238,6 +255,45 @@ export const RULE_FIELDS: FieldSpec[] = [
 
   { path: "finance.growthMultiplier", group: "financas", label: "Crescer o faturamento mensal em", hint: "Ex.: 5 significa chegar a 5 vezes o faturamento do começo.", kind: "number", min: 1.1, max: 100, step: 0.1, unit: "vezes" },
   { path: "finance.growthMonths", group: "financas", label: "No prazo de", kind: "number", min: 1, max: 60, integer: true, unit: "meses" },
+  {
+    path: "finance.dueSoonDays",
+    group: "financas",
+    label: "Avisar contas que vencem em até",
+    hint: "Contas a pagar que vencem dentro desse prazo aparecem em \"Precisa de atenção\" na Visão geral de Finanças.",
+    kind: "number",
+    min: 1,
+    max: 30,
+    integer: true,
+    unit: "dias",
+  },
+  {
+    path: "finance.receivableLateDays",
+    group: "financas",
+    label: "Pedido com saldo a receber fica parado depois de",
+    hint: "Pedido lançado no painel com saldo em aberto há esse tempo ou mais aparece como parado em Finanças, A receber.",
+    kind: "number",
+    min: 1,
+    max: 90,
+    integer: true,
+    unit: "dias",
+  },
+  {
+    path: "finance.meiAnnualLimit",
+    group: "financas",
+    label: "Limite de faturamento do MEI no ano",
+    hint: "Finanças acompanha o faturamento do ano contra este limite. O valor oficial do MEI é R$ 81.000 por ano; no primeiro ano ele é proporcional aos meses de atividade, então confirme com seu contador. 0 esconde o acompanhamento.",
+    kind: "money",
+    min: 0,
+    max: 10000000,
+  },
+  {
+    path: "finance.chargeMessage",
+    group: "financas",
+    label: "Mensagem para cobrar o saldo de um pedido",
+    hint: "Já vem escrita na caixa do Conversas quando você clica em Cobrar (nada é enviado até você apertar Enviar). Use {{nome}} (primeiro nome), {{pedido}} e {{saldo}}.",
+    kind: "textarea",
+    maxLength: 500,
+  },
   { path: "finance.autoPayInstallments", group: "financas", label: "Parcela vencida conta como paga sozinha", hint: "Ligado: no dia do vencimento a parcela sai do caixa automaticamente. Desligado: ela fica “vencida” até você marcar como paga em Finanças (Contas do mês), e só então sai do caixa.", kind: "toggle" },
 
   { path: "quote.validityDays", group: "orcamento", label: "Validade", kind: "number", min: 1, max: 90, integer: true, unit: "dias" },
@@ -382,6 +438,10 @@ export function validateRulesInput(input: unknown): { ok: true; rules: StoreRule
   const unknownVariable = [...rules.quote.whatsappText.matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)].map((m) => m[1]).find((v) => !(QUOTE_WHATSAPP_VARIABLES as readonly string[]).includes(v));
   if (unknownVariable !== undefined) {
     return { ok: false, error: `Mensagem do orçamento no WhatsApp: a variável {{${unknownVariable}}} não existe. Use {{nome}}, {{numero}}, {{total}}, {{validade}}, {{link}} ou {{economia}}.` };
+  }
+  const unknownChargeVariable = [...rules.finance.chargeMessage.matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)].map((m) => m[1]).find((v) => !(CHARGE_MESSAGE_VARIABLES as readonly string[]).includes(v));
+  if (unknownChargeVariable !== undefined) {
+    return { ok: false, error: `Mensagem de cobrança: a variável {{${unknownChargeVariable}}} não existe. Use {{nome}}, {{pedido}} ou {{saldo}}.` };
   }
   if (!/\{\{\s*link\s*\}\}/.test(rules.quote.whatsappText)) {
     return { ok: false, error: "Mensagem do orçamento no WhatsApp: inclua {{link}}, senão o cliente não recebe o orçamento." };

@@ -25,7 +25,7 @@ const expenseFormSchema = z.object({
   totalValue: z.number("Informe um valor válido.").min(0.01, "Informe um valor maior que zero."),
   purchaseDate: z.string().min(1, "Informe a data da compra."),
   notes: z.string().optional(),
-  paymentMethod: z.enum(["pix", "dinheiro", "debito", "cartao"]).optional(),
+  paymentMethod: z.enum(["pix", "dinheiro", "debito", "cartao", "boleto"]).optional(),
   cardName: z.string().trim().max(40, "O nome do cartão passa de 40 letras.").optional(),
   installments: z.number().int("Use um número inteiro de parcelas.").min(1, "Use pelo menos 1 parcela.").max(60, "No máximo 60 parcelas.").optional(),
   firstDueDate: z
@@ -33,7 +33,12 @@ const expenseFormSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Informe uma data válida para a 1ª parcela.")
     .optional()
     .or(z.literal("")),
-});
+}).refine((data) => data.paymentMethod !== "boleto" || Boolean(data.firstDueDate), { message: "Informe o vencimento do boleto.", path: ["firstDueDate"] });
+
+/** As telas de Finanças são abas (Visão geral, A pagar, A receber, Caixa, Resultado): qualquer mudança atualiza todas. */
+function refreshFinance() {
+  revalidatePath("/admin/financas", "layout");
+}
 
 export type ExpenseFormInput = z.infer<typeof expenseFormSchema>;
 export type ExpenseMutationResult = { success: true; expense: Expense } | { success: false; error: string };
@@ -45,7 +50,8 @@ export type ExpenseMutationResult = { success: true; expense: Expense } | { succ
 function normalizeExpense(data: ExpenseFormInput) {
   const method = data.paymentMethod;
   const installments = method && method !== "cartao" ? 1 : (data.installments ?? 1);
-  const scheduled = installments > 1 || method === "cartao";
+  // Boleto tem vencimento próprio: fica em A pagar até ser marcado como pago.
+  const scheduled = installments > 1 || method === "cartao" || method === "boleto";
   const card = data.cardName?.trim();
   return {
     description: data.description,
@@ -77,7 +83,7 @@ export async function createExpenseAction(input: ExpenseFormInput): Promise<Expe
     const expense = await createExpense(normalizeExpense(parsed.data));
     return { success: true, expense } as ExpenseMutationResult;
   });
-  if (result.success) revalidatePath("/admin/financas");
+  if (result.success) refreshFinance();
   return result;
 }
 
@@ -96,7 +102,7 @@ export async function updateExpenseAction(id: string, input: ExpenseFormInput): 
   const result = await withMutationFallback(async () => {
     return updateExpense(id, normalizeExpense(parsed.data));
   });
-  if (result.success) revalidatePath("/admin/financas");
+  if (result.success) refreshFinance();
   return result;
 }
 
@@ -118,7 +124,7 @@ export async function setInstallmentPaidAction(id: string, number: number, paid:
 
   const result = await withMutationFallback(() => setInstallmentPaid(id, number, paid ? day : null));
   if (result.success) {
-    revalidatePath("/admin/financas");
+    refreshFinance();
     revalidatePath("/admin");
   }
   return result;
@@ -134,7 +140,7 @@ export async function setInstallmentAmountAction(id: string, number: number, amo
 
   const result = await withMutationFallback(() => setInstallmentAmount(id, number, amount));
   if (result.success) {
-    revalidatePath("/admin/financas");
+    refreshFinance();
     revalidatePath("/admin");
   }
   return result;
@@ -149,7 +155,7 @@ export async function deleteExpenseAction(id: string): Promise<DeleteExpenseMuta
   }
 
   const result = await withMutationFallback(() => deleteExpense(id));
-  if (result.success) revalidatePath("/admin/financas");
+  if (result.success) refreshFinance();
   return result;
 }
 
@@ -181,7 +187,7 @@ export async function createRecurringExpenseAction(input: RecurringFormInput): P
     await generateDueRecurringExpenses(storeDayKey(new Date()));
     return { success: true } as RecurringMutationResult;
   });
-  if (result.success) revalidatePath("/admin/financas");
+  if (result.success) refreshFinance();
   return result;
 }
 
@@ -196,7 +202,7 @@ export async function updateRecurringExpenseAction(id: string, input: RecurringF
     await generateDueRecurringExpenses(storeDayKey(new Date()));
     return { success: true } as RecurringMutationResult;
   });
-  if (result.success) revalidatePath("/admin/financas");
+  if (result.success) refreshFinance();
   return result;
 }
 
@@ -209,7 +215,7 @@ export async function setRecurringActiveAction(id: string, active: boolean): Pro
     if (!ok) return { success: false, error: "Despesa recorrente não encontrada." } as RecurringMutationResult;
     return { success: true } as RecurringMutationResult;
   });
-  if (result.success) revalidatePath("/admin/financas");
+  if (result.success) refreshFinance();
   return result;
 }
 
@@ -220,7 +226,7 @@ export async function deleteRecurringExpenseAction(id: string): Promise<Recurrin
     await deleteRecurringExpense(id);
     return { success: true } as RecurringMutationResult;
   });
-  if (result.success) revalidatePath("/admin/financas");
+  if (result.success) refreshFinance();
   return result;
 }
 
@@ -240,8 +246,34 @@ export async function saveCashBalanceAction(balance: number, date: string): Prom
     return { success: true as const };
   });
   if (result.success) {
-    revalidatePath("/admin/financas");
+    refreshFinance();
     revalidatePath("/admin");
   }
   return result;
+}
+
+/** Marca de uma vez todas as parcelas de uma fatura (um cartão em um mês) como pagas no dia informado. */
+export async function payInvoiceAction(items: { id: string; number: number }[], paidOn: string): Promise<{ success: true; count: number } | { success: false; error: string }> {
+  const session = await auth();
+  if (!ADMIN_AUTH_DISABLED && session?.user?.role !== "admin") {
+    return { success: false, error: "Acesso restrito ao administrador." };
+  }
+  if (!Array.isArray(items) || items.length === 0 || items.length > 100) return { success: false, error: "Nenhuma parcela para pagar." };
+  const today = storeDayKey(new Date());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || Number.isNaN(new Date(`${paidOn}T00:00:00.000Z`).getTime())) return { success: false, error: "Informe uma data válida." };
+  if (paidOn > today) return { success: false, error: "A data do pagamento não pode ser no futuro." };
+
+  let count = 0;
+  for (const item of items) {
+    if (typeof item?.id !== "string" || !Number.isInteger(item.number)) return { success: false, error: "Parcela inválida." };
+    const result = await withMutationFallback(() => setInstallmentPaid(item.id, item.number, paidOn));
+    if (!result.success) {
+      if (count > 0) refreshFinance();
+      return { success: false, error: result.error };
+    }
+    count += 1;
+  }
+  refreshFinance();
+  revalidatePath("/admin");
+  return { success: true, count };
 }

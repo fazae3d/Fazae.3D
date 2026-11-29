@@ -226,7 +226,7 @@ export function growthGoal(orders: Order[], multiplier = 5, months = 12): Growth
 
 export type ExpenseCategoryBreakdown = { category: Expense["category"]; label: string; total: number };
 
-const CATEGORY_LABELS: Record<Expense["category"], string> = {
+export const CATEGORY_LABELS: Record<Expense["category"], string> = {
   equipamento: "Equipamento",
   material: "Material/Insumo",
   embalagem: "Embalagem",
@@ -362,4 +362,60 @@ export function channelResults(orders: Order[]): ChannelResult[] {
       averageTicket: round2(g.revenue / g.count),
     }))
     .sort((a, b) => b.revenue - a.revenue);
+}
+
+export type MonthlyResult = {
+  key: string;
+  label: string;
+  revenue: number;
+  fees: number;
+  cogs: number;
+  opex: number;
+  /** Equipamento comprado no mês: investimento, fica fora do lucro operacional. */
+  equipment: number;
+  profit: number;
+  marginPct: number | null;
+  current: boolean;
+};
+
+const RESULT_MONTH_NAMES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+/**
+ * Resultado (DRE simplificado) de cada mês, do mais recente para o mais antigo, do primeiro mês com venda ou gasto até o atual.
+ * Venda vale pelo dia do pedido (fuso da loja) e gasto pelo dia da compra, o mesmo critério do resultado da tela Resultado.
+ */
+export function monthlyResults(orders: Order[], expenses: Expense[], now = new Date(), limit = 12): MonthlyResult[] {
+  const orderMonth = (o: Order) => monthKey(new Date(o.createdAt));
+  const expenseMonth = (e: Expense) => dateOnlyMonthKey(new Date(e.purchaseDate));
+  const currentKey = monthKey(now);
+  const keys = new Set<string>([...orders.map(orderMonth), ...expenses.map(expenseMonth)]);
+  if (keys.size === 0) return [];
+  const first = [...keys].sort()[0];
+  const out: MonthlyResult[] = [];
+  let [year, month] = first.split("-").map(Number);
+  const [lastYear, lastMonth] = currentKey.split("-").map(Number);
+  while (year < lastYear || (year === lastYear && month <= lastMonth)) {
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    const monthOrders = orders.filter((o) => orderMonth(o) === key);
+    const monthExpenses = expenses.filter((e) => expenseMonth(e) === key);
+    const dre = simplifiedDRE(monthOrders, monthExpenses);
+    out.push({
+      key,
+      label: `${RESULT_MONTH_NAMES[month - 1]} de ${year}`,
+      revenue: dre.grossRevenue,
+      fees: dre.paymentFees,
+      cogs: dre.cogs,
+      opex: dre.operatingExpenses,
+      equipment: round2(monthExpenses.filter((e) => e.category === "equipamento").reduce((sum, e) => sum + e.totalValue, 0)),
+      profit: dre.operatingProfit,
+      marginPct: dre.operatingMarginPct,
+      current: key === currentKey,
+    });
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return out.reverse().slice(0, limit);
 }

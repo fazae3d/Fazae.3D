@@ -29,6 +29,7 @@ export const PAYMENT_METHODS = [
   { value: "dinheiro", label: "Dinheiro" },
   { value: "debito", label: "Débito" },
   { value: "cartao", label: "Cartão de crédito" },
+  { value: "boleto", label: "Boleto (vence depois)" },
 ] as const;
 
 export function paymentMethodLabel(method?: string) {
@@ -308,4 +309,81 @@ export function billsByMonth(upcoming: UpcomingInstallment[]): MonthlyBill[] {
       total: round2([...cards.values()].reduce((sum, v) => sum + v, 0)),
       byCard: [...cards.entries()].map(([card, total]) => ({ card, total })).sort((a, b) => b.total - a.total),
     }));
+}
+
+export type PayableRow = MonthBillRow & {
+  category: Expense["category"];
+  paymentMethod?: string;
+  /** Gasto simples (Pix, dinheiro, débito): já saiu do caixa no dia da compra, não há o que pagar. */
+  simple: boolean;
+};
+
+type PayableSource = UpcomingSource & Pick<Expense, "category">;
+
+/**
+ * Todas as despesas como linhas de pagamento (parcelas, faturas e também os gastos simples, que já nascem pagos), do vencimento mais
+ * antigo para o mais novo. É a base da tela A pagar: filtrar por atrasadas, em aberto, pagas etc. acontece em lib/payables.
+ */
+export function payableRows(expenses: PayableSource[], today: string, autoPay = true): PayableRow[] {
+  return expenses
+    .flatMap((e) => {
+      const scheduled = hasSchedule(e);
+      return expenseInstallments(e).map((i) => {
+        const paid = isInstallmentPaid(i, today, autoPay);
+        return {
+          expenseId: e.id,
+          description: e.description,
+          cardName: e.cardName,
+          number: i.number,
+          of: i.of,
+          day: i.day,
+          amount: i.amount,
+          paid,
+          paidOn: i.paidOn,
+          paidBefore: i.paidBefore,
+          overdue: !paid && i.day < today,
+          category: e.category,
+          paymentMethod: e.paymentMethod,
+          simple: !scheduled,
+        };
+      });
+    })
+    .sort((a, b) => a.day.localeCompare(b.day) || a.description.localeCompare(b.description));
+}
+
+export type CashOutflowRow = {
+  expenseId: string;
+  description: string;
+  category: Expense["category"];
+  paymentMethod?: string;
+  cardName?: string;
+  number: number;
+  of: number;
+  day: string;
+  amount: number;
+  at?: string;
+};
+
+/** Igual a expenseCashOutflows, mas com a descrição de cada saída (para o extrato do caixa). */
+export function expenseCashOutflowRows(
+  expenses: (InstallmentExpense & { id: string; description: string; category: Expense["category"]; cardName?: string })[],
+  today: string,
+  autoPay = true,
+): CashOutflowRow[] {
+  return expenses.flatMap((e) =>
+    expenseInstallments(e)
+      .filter((i) => isInstallmentPaid(i, today, autoPay))
+      .map((i) => ({
+        expenseId: e.id,
+        description: e.description,
+        category: e.category,
+        paymentMethod: e.paymentMethod,
+        cardName: e.cardName,
+        number: i.number,
+        of: i.of,
+        day: installmentCashDay(i),
+        amount: i.amount,
+        at: i.cashAt,
+      })),
+  );
 }
