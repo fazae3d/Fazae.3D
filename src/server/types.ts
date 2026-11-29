@@ -105,6 +105,8 @@ export type Order = {
   depositAmount?: number;
   /** Dia combinado com o cliente para pagar o saldo (AAAA-MM-DD). */
   paymentDueDate?: string;
+  /** Quando a pesquisa de avaliação foi marcada como enviada por fora do sistema. */
+  reviewSentAt?: string;
   /** Quando foi marcado como entregue (preenchido a partir da entrega automática do pós-venda). */
   deliveredAt?: string;
   /** True when checkout already deducted stock for this order, so cancelling it must give the stock back. */
@@ -334,6 +336,8 @@ export type ProductionItem = {
   stage: ProductionStage;
   deadline?: string;
   notes?: string;
+  /** Quando a pesquisa de avaliação foi marcada como enviada. */
+  reviewSentAt?: string;
   createdAt: string;
   updatedAt: string;
 };

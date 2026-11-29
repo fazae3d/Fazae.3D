@@ -11,6 +11,7 @@ function toProductionItem(row: ProductionItemRow): ProductionItem {
     stage: row.stage as ProductionItem["stage"],
     deadline: row.deadline?.toISOString() ?? undefined,
     notes: row.notes ?? undefined,
+    reviewSentAt: row.reviewSentAt?.toISOString(),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -69,11 +70,18 @@ export async function updateProductionItem(
         stockAddedQty = 0;
       }
     }
-    return tx.productionItem.update({ where: { id }, data: { ...input, stockAddedQty } });
+    // Saiu de "Finalizado": a pesquisa marcada como enviada deixa de valer.
+    return tx.productionItem.update({ where: { id }, data: { ...input, stockAddedQty, ...(input.stage && input.stage !== "finalizado" ? { reviewSentAt: null } : {}) } });
   });
   return toProductionItem(updated);
 }
 
 export async function deleteProductionItem(id: string): Promise<void> {
   await db.productionItem.delete({ where: { id } });
+}
+
+/** Marca (ou desmarca) que a pesquisa de avaliação do item já foi enviada. Só faz sentido para item finalizado. */
+export async function setProductionItemReviewSent(id: string, sent: boolean): Promise<boolean> {
+  const result = await db.productionItem.updateMany({ where: { id }, data: { reviewSentAt: sent ? new Date() : null } });
+  return result.count > 0;
 }

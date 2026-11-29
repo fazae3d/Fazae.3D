@@ -273,6 +273,8 @@ model Order {
   deliveredAt        DateTime?
   /** Dia combinado com o cliente para pagar o saldo (data sem horário, meia-noite UTC). Vazio = sem data combinada. */
   paymentDueDate     DateTime?
+  /** Quando a pesquisa de avaliação foi marcada como enviada por fora do sistema (WhatsApp pelo celular, por exemplo). Vazio = não marcada. */
+  reviewSentAt       DateTime?
   reviews            Review[]
   payments           OrderPayment[]
 
@@ -625,6 +627,8 @@ model ProductionItem {
    * (zerado se voltar para uma fase anterior). Garante que o estoque só aumenta uma vez por item.
    */
   stockAddedQty Int           @default(0)
+  /** Quando a pesquisa de avaliação foi marcada como enviada (coluna "Avaliação enviada" da Produção). */
+  reviewSentAt DateTime?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 

@@ -42,6 +42,7 @@ function toOrder(row: OrderRow): Order {
     deliveredAt: row.deliveredAt?.toISOString(),
     // Data sem horário: só o dia (o Date cru não pode ir para a tela).
     paymentDueDate: row.paymentDueDate ? row.paymentDueDate.toISOString().slice(0, 10) : undefined,
+    reviewSentAt: row.reviewSentAt?.toISOString(),
   };
 }
 
@@ -455,6 +456,8 @@ export async function updateOrderProduction(
       ...(defaultDeadline ? { productionDeadline: defaultDeadline } : {}),
       ...(data.stage !== undefined ? { productionStage: data.stage } : {}),
       ...(nextStatus ? { status: nextStatus } : {}),
+      // Saiu de "Finalizado": a pesquisa marcada como enviada deixa de valer (voltaria sozinha para "Avaliação enviada" ao finalizar de novo).
+      ...(data.stage !== undefined && data.stage !== "finalizado" ? { reviewSentAt: null } : {}),
       ...(data.deadline !== undefined ? { productionDeadline: data.deadline } : {}),
       ...(data.depositAmount !== undefined ? { depositAmount: data.depositAmount } : {}),
     },
@@ -567,5 +570,11 @@ export async function generateUniqueOrderId(): Promise<string> {
 /** Combina (ou limpa) o dia em que o cliente vai pagar o saldo do pedido. */
 export async function setOrderPaymentDueDate(orderId: string, day: string | null): Promise<boolean> {
   const result = await db.order.updateMany({ where: { id: orderId }, data: { paymentDueDate: day ? new Date(`${day}T00:00:00.000Z`) : null } });
+  return result.count > 0;
+}
+
+/** Marca (ou desmarca) que a pesquisa de avaliação do pedido já foi enviada por fora do sistema. */
+export async function setOrderReviewSent(orderId: string, sent: boolean): Promise<boolean> {
+  const result = await db.order.updateMany({ where: { id: orderId }, data: { reviewSentAt: sent ? new Date() : null } });
   return result.count > 0;
 }

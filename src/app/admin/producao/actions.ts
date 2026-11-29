@@ -5,7 +5,9 @@ import { auth } from "@/auth";
 import { ADMIN_AUTH_DISABLED } from "@/lib/dev-flags";
 import {
   addOrder,
+  findOrderById,
   generateOrderId,
+  setOrderReviewSent,
   updateOrderProduction,
   type UpdateOrderResult,
 } from "@/server/repositories/order-repository";
@@ -13,6 +15,7 @@ import {
   createProductionItem,
   deleteProductionItem,
   getProductionItem,
+  setProductionItemReviewSent,
   updateProductionItem,
 } from "@/server/repositories/production-item-repository";
 import { getProduct } from "@/server/repositories/product-repository";
@@ -246,4 +249,32 @@ export async function launchProductionItemAsSaleAction(
     revalidatePath("/admin");
     return { success: true, order: created };
   });
+}
+
+/**
+ * Marca o cartão finalizado como "Avaliação enviada" (a pesquisa foi mandada por fora do sistema, pelo celular, por exemplo) ou desfaz
+ * a marcação. Não envia nada ao cliente. Só vale para cartão em "Finalizado".
+ */
+export async function markReviewSentAction(kind: "order" | "item", id: string, sent: boolean): Promise<{ success: true } | { success: false; error: string }> {
+  if (!(await requireAdmin())) return { success: false, error: "Acesso restrito ao administrador." };
+  if (kind !== "order" && kind !== "item") return { success: false, error: "Cartão inválido." };
+  const result = await withMutationFallback(async () => {
+    if (kind === "order") {
+      const order = await findOrderById(id);
+      if (!order) return { success: false as const, error: "Pedido não encontrado." };
+      if (order.productionStage !== "finalizado") return { success: false as const, error: "Só um pedido finalizado pode ir para Avaliação enviada." };
+      await setOrderReviewSent(id, sent);
+    } else {
+      const item = await getProductionItem(id);
+      if (!item) return { success: false as const, error: "Item não encontrado." };
+      if (item.stage !== "finalizado") return { success: false as const, error: "Só um item finalizado pode ir para Avaliação enviada." };
+      await setProductionItemReviewSent(id, sent);
+    }
+    return { success: true as const };
+  });
+  if (result.success) {
+    await logAdminAction(sent ? "producao.avaliacao-marcada" : "producao.avaliacao-desfeita", kind === "order" ? "Order" : "ProductionItem", id, {});
+    revalidatePath("/admin/producao");
+  }
+  return result;
 }

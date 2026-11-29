@@ -12,6 +12,7 @@ import {
   sendReviewRequestAction,
   updateProductionItemAction,
   deleteProductionItemAction,
+  markReviewSentAction,
 } from "@/app/admin/producao/actions";
 import { KanbanBoard, type KanbanColumn } from "@/components/admin/kanban-board";
 import { Select } from "@/components/select";
@@ -268,10 +269,17 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
     { late: 0, near: 0 },
   );
 
+  /** A pesquisa de avaliação já foi enviada: pelo botão Enviar pesquisa (fica registrada no Conversas) ou marcada à mão, quando foi enviada por fora. */
+  function reviewSent(card: ProductionCard): boolean {
+    return card.kind === "order" ? noticed.includes(`${card.order.id}:avaliacao`) || Boolean(card.order.reviewSentAt) : Boolean(card.item.reviewSentAt);
+  }
+  /** Marcada à mão (dá para desfazer); a enviada pelo sistema não se desfaz, porque a mensagem já saiu. */
+  const reviewMarkedByHand = (card: ProductionCard) => (card.kind === "order" ? Boolean(card.order.reviewSentAt) : Boolean(card.item.reviewSentAt));
+
   /** Coluna do kanban: finalizado com pesquisa já enviada vai para "Avaliação enviada". */
   function columnOf(card: ProductionCard): string {
     const stage = cardColumn(card);
-    return card.kind === "order" && stage === "finalizado" && noticed.includes(`${card.order.id}:avaliacao`) ? "avaliacao" : stage;
+    return stage === "finalizado" && reviewSent(card) ? "avaliacao" : stage;
   }
 
   /** Botão "Enviar pesquisa" (pedido finalizado): manda o link de avaliação pelo Conversas e o card vai para "Avaliação enviada". */
@@ -279,7 +287,7 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
     if (card.kind !== "order" || card.order.productionStage !== "finalizado") return null;
     const id = card.order.id;
     const key = `${id}:avaliacao`;
-    if (noticed.includes(key)) return <span className="label-caps text-[10px] text-petrol">Pesquisa enviada</span>;
+    if (noticed.includes(key) || card.order.reviewSentAt) return <span className="label-caps text-[10px] text-petrol">Pesquisa enviada</span>;
     return (
       <button
         type="button"
@@ -392,15 +400,48 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
     setCards((prev) => prev.filter((card) => card.id !== id));
   };
 
+  const applyLocalReview = (id: string, sent: boolean) => {
+    const at = sent ? new Date().toISOString() : undefined;
+    setCards((prev) =>
+      prev.map((card) => {
+        if (card.id !== id) return card;
+        return card.kind === "order" ? { ...card, order: { ...card.order, reviewSentAt: at } } : { ...card, item: { ...card.item, reviewSentAt: at } };
+      }),
+    );
+  };
+
+  /** Marca (ou desfaz) a avaliação como enviada por fora. O card muda de coluna na hora e volta se o servidor recusar. */
+  const markReview = async (card: ProductionCard, sent: boolean) => {
+    setError(null);
+    applyLocalReview(card.id, sent);
+    const result = await markReviewSentAction(card.kind, card.id, sent);
+    if (!result.success) {
+      applyLocalReview(card.id, !sent);
+      setError(result.error);
+    }
+  };
+
   const handleMove = (id: string, newColumnKey: string) => {
     const card = cards.find((c) => c.id === id);
     if (!card) return;
+    // Para "Avaliação enviada" sem mandar nada: a pesquisa foi enviada por fora (pelo celular, por exemplo). O botão "Enviar pesquisa" do
+    // pedido continua sendo o jeito de mandar pelo sistema.
     if (newColumnKey === "avaliacao") {
-      setError('Para mandar o card para "Avaliação enviada", clique em "Enviar pesquisa" no pedido finalizado.');
+      if (columnOf(card) !== "finalizado") {
+        setError("Só um cartão finalizado pode ir para Avaliação enviada.");
+        return;
+      }
+      void markReview(card, true);
       return;
     }
-    // Pedido que já recebeu a pesquisa continua finalizado: arrastar de volta para "Finalizado" não muda nada.
-    if (columnOf(card) === "avaliacao" && newColumnKey === "finalizado") return;
+    if (columnOf(card) === "avaliacao" && newColumnKey === "finalizado") {
+      if (!reviewMarkedByHand(card)) {
+        setError("Essa pesquisa foi enviada pelo sistema (está no Conversas), então o card fica em Avaliação enviada.");
+        return;
+      }
+      void markReview(card, false);
+      return;
+    }
     if (card.kind === "order") {
       void handleOrderSave(card.order.id, { stage: newColumnKey as ProductionStage });
     } else {
@@ -431,7 +472,7 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
           <p className="text-graphite" title={itemsSummary(order)}>
             {itemsSummary(order)}
           </p>
-          <p className={deadlineClass(order.productionDeadline)}>
+          <p className={cardColumn(card) === "finalizado" ? "text-graphite" : deadlineClass(order.productionDeadline)}>
             {order.productionDeadline ? formatDate(order.productionDeadline) : "Sem prazo"}
           </p>
           <p className="text-ink">{formatPrice(orderBalanceDue(order))} a receber</p>
@@ -446,7 +487,7 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
       <div className="flex flex-col gap-2">
         <p className="text-ink">{item.description}</p>
         <p className="label-caps text-[10px] text-graphite">Interno · Qtd {item.quantity}</p>
-        <p className={deadlineClass(item.deadline)}>{item.deadline ? formatDate(item.deadline) : "Sem prazo"}</p>
+        <p className={cardColumn(card) === "finalizado" ? "text-graphite" : deadlineClass(item.deadline)}>{item.deadline ? formatDate(item.deadline) : "Sem prazo"}</p>
       </div>
     );
   }
@@ -607,8 +648,8 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
           getItemId={(card) => card.id}
           getItemColumn={columnOf}
           onMove={handleMove}
-          // "Avaliação enviada" só se alcança pelo botão Enviar pesquisa; e um pedido já nela não precisa voltar para Finalizado.
-          canMove={(card, key) => key !== "avaliacao" && !(columnOf(card) === "avaliacao" && key === "finalizado")}
+          // "Avaliação enviada" se alcança a partir de Finalizado (marcando como enviada por fora) ou pelo botão Enviar pesquisa; só volta para Finalizado se foi marcada à mão.
+          canMove={(card, key) => (key === "avaliacao" ? columnOf(card) === "finalizado" : !(columnOf(card) === "avaliacao" && key === "finalizado" && !reviewMarkedByHand(card)))}
           renderCard={(card) => (
             <div className="flex flex-col gap-2">
               {renderCardContent(card)}
