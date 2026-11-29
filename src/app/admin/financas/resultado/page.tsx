@@ -1,5 +1,10 @@
 import { Note, ProgressBar, Section, monthLabel } from "@/components/admin/finance-ui";
+import { Badge } from "@/components/admin/finance-ui";
 import { MonthFilter } from "@/components/admin/month-filter";
+import { breakEven } from "@/lib/break-even";
+import { EXPORT_KINDS } from "@/lib/finance-export";
+import { payableRows } from "@/lib/installments";
+import { stockValue } from "@/lib/stock-value";
 import { CHANNEL_LABELS } from "@/lib/channels";
 import { categoryBreakdown, expenseCategoryLabel } from "@/lib/finance-categories";
 import { channelResults, growthGoal, investmentPayback, monthlyResults, simplifiedDRE } from "@/lib/finance-stats";
@@ -29,7 +34,7 @@ type DreLine = { label: string; hint?: string; value: number; previous?: number;
 export default async function ResultPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
   const { mes } = await searchParams;
   const selectedMonth = mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) ? mes : "";
-  const d = await loadFinanceData();
+  const d = await loadFinanceData({ products: true });
 
   // Pedidos têm horário (vale o dia no fuso da loja); gastos são datas sem horário (vale o calendário).
   const orderMonth = (o: { createdAt: string }) => storeMonthKey(new Date(o.createdAt));
@@ -67,6 +72,22 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
   const payback = investmentPayback(d.orders, d.expenses);
   const goal = growthGoal(d.orders, d.finance.growthMultiplier, d.finance.growthMonths);
   const mei = meiYearProgress(d.orders, d.finance.meiAnnualLimit);
+  // Ponto de equilíbrio: custo fixo (despesas operacionais médias mais as parcelas de equipamento do mês) dividido pela margem.
+  const currentMonth = d.today.slice(0, 7);
+  const equipmentThisMonth = round2(
+    payableRows(d.expenses, d.today, d.autoPay)
+      .filter((r) => r.category === "equipamento" && r.day.slice(0, 7) === currentMonth)
+      .reduce((sum, r) => sum + r.amount, 0),
+  );
+  const balance = breakEven(monthly, currentMonth, equipmentThisMonth);
+  const stock = stockValue(d.products, d.orders, d.today, d.finance.stockIdleDays);
+  // Exportação para o contador: o mês escolhido (se houver), o ano e tudo.
+  const exportYear = (selectedMonth || currentMonth).slice(0, 4);
+  const exportPeriods = [
+    ...(selectedMonth ? [{ label: monthLabel(selectedMonth), query: `mes=${selectedMonth}` }] : []),
+    { label: `Ano ${exportYear}`, query: `ano=${exportYear}` },
+    { label: "Tudo", query: "" },
+  ];
 
   return (
     <div>
@@ -273,6 +294,143 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
             </div>
           ) : null}
         </div>
+      </Section>
+
+      <div id="equilibrio" />
+      <Section title="Ponto de equilíbrio" hint="Quanto a loja precisa faturar no mês para cobrir o que gasta, qualquer que seja a venda. Abaixo disso o mês dá prejuízo, acima dele sobra lucro.">
+        {balance && balance.breakEvenRevenue !== null ? (
+          <div className="border border-mist p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="font-display text-2xl">{formatPrice(balance.breakEvenRevenue)}</p>
+              <p className="text-xs text-graphite">
+                {formatPrice(balance.currentRevenue)} faturados neste mês ({balance.coveragePct ?? 0}%)
+              </p>
+            </div>
+            <div className="mt-2">
+              <ProgressBar pct={balance.coveragePct ?? 0} tone={(balance.coveragePct ?? 0) >= 100 ? "positive" : "warning"} />
+            </div>
+            <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-xs text-graphite">Gastos fixos por mês</dt>
+                <dd>{formatPrice(balance.fixedMonthly)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-graphite">Sobra de cada R$ 100 vendidos</dt>
+                <dd>{formatPrice(balance.grossMargin * 100)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-graphite">Meses usados no cálculo</dt>
+                <dd>{balance.months.map(monthLabel).join(", ")}</dd>
+              </div>
+            </dl>
+            <Note>
+              Usa os últimos meses com venda (um mês só de compras, sem venda, não entra). Gastos fixos são o maior entre a média das despesas operacionais (energia, assinaturas, chip...) e a do último mês, mais as parcelas de equipamento que vencem neste mês.
+              A sobra de cada venda é o que resta depois do custo dos produtos e das taxas. Equilíbrio é gastos fixos divididos por essa sobra.
+            </Note>
+          </div>
+        ) : (
+          <div className="border border-dashed border-mist px-5 py-8 text-center text-xs text-graphite">Ainda não há vendas suficientes para calcular o ponto de equilíbrio.</div>
+        )}
+      </Section>
+
+      <div id="estoque" />
+      <Section
+        title="Estoque parado"
+        hint={`O dinheiro que está em peças de pronta entrega, a preço de venda (o custo de cada peça ainda não está cadastrado na ficha técnica). Parado é o produto sem vender há ${d.finance.stockIdleDays} dias ou mais, ou que nunca vendeu.`}
+      >
+        {stock.products === 0 ? (
+          <div className="border border-dashed border-mist px-5 py-8 text-center text-xs text-graphite">Nenhum produto de pronta entrega com estoque.</div>
+        ) : (
+          <>
+            <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+              <div className="border border-mist p-4">
+                <p className="label-caps text-[11px] text-graphite">Em estoque</p>
+                <p className="font-display mt-2 text-xl">{formatPrice(stock.value)}</p>
+                <p className="mt-1 text-xs text-graphite">
+                  {stock.units} peça(s), {stock.products} produto(s)
+                </p>
+              </div>
+              <div className="border border-mist p-4">
+                <p className="label-caps text-[11px] text-graphite">Parado</p>
+                <p className={`font-display mt-2 text-xl ${stock.idleValue > 0 ? "text-sand" : ""}`}>{formatPrice(stock.idleValue)}</p>
+                <p className="mt-1 text-xs text-graphite">
+                  {stock.idleUnits} peça(s), {stock.idleProducts} produto(s)
+                </p>
+              </div>
+              <div className="border border-mist p-4 sm:col-span-2">
+                <p className="label-caps text-[11px] text-graphite">Parado sobre o total</p>
+                <p className="font-display mt-2 text-xl">{stock.value > 0 ? Math.round((stock.idleValue / stock.value) * 100) : 0}%</p>
+                <div className="mt-2">
+                  <ProgressBar pct={stock.value > 0 ? (stock.idleValue / stock.value) * 100 : 0} tone="warning" />
+                </div>
+              </div>
+            </div>
+            <div className="overflow-x-auto border border-mist">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-mist text-xs text-graphite">
+                    <th className="px-4 py-3 font-medium">Produto</th>
+                    <th className="px-4 py-3 text-right font-medium">Estoque</th>
+                    <th className="px-4 py-3 text-right font-medium">Preço</th>
+                    <th className="px-4 py-3 text-right font-medium">Valor</th>
+                    <th className="px-4 py-3 font-medium">Última venda</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-mist">
+                  {stock.lines.slice(0, 15).map((line) => (
+                    <tr key={line.slug}>
+                      <td className="px-4 py-2.5">
+                        {line.name}
+                        <span className="block text-xs text-graphite">
+                          {line.categoryName}
+                          {line.hidden ? " · rascunho" : ""}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 text-right">{line.stock}</td>
+                      <td className="px-4 py-2.5 text-right text-graphite">{line.price !== null ? formatPrice(line.price) : "sob consulta"}</td>
+                      <td className="px-4 py-2.5 text-right font-medium">{formatPrice(line.value)}</td>
+                      <td className="px-4 py-2.5 text-xs text-graphite">
+                        {line.lastSaleDay === null ? "nunca vendeu" : `há ${line.daysSinceSale} dia(s)`} {line.idle ? <Badge tone="warning">Parado</Badge> : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {stock.lines.length > 15 ? <Note>Mostrando os 15 de maior valor, de {stock.lines.length} produtos. Os demais ficam em Catálogo, Estoque.</Note> : null}
+          </>
+        )}
+      </Section>
+
+      <Section title="Exportar para o contador" hint="Planilhas em CSV que abrem direto no Excel, com acentos e valores no formato brasileiro.">
+        <div className="overflow-x-auto border border-mist">
+          <table className="w-full min-w-[520px] text-left text-sm">
+            <tbody className="divide-y divide-mist">
+              {EXPORT_KINDS.map((kind) => (
+                <tr key={kind.key}>
+                  <td className="px-4 py-3">
+                    <p className="font-medium">{kind.label}</p>
+                    <p className="text-xs text-graphite">{kind.hint}</p>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {exportPeriods.map((p) => (
+                        <a
+                          key={p.label}
+                          href={`/admin/exportar/financeiro?tipo=${kind.key}${p.query ? `&${p.query}` : ""}`}
+                          className="rounded-lg border border-mist px-3 py-1.5 text-xs transition-colors hover:border-petrol hover:text-petrol"
+                        >
+                          {p.label}
+                        </a>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Note>Escolha um mês no filtro do topo para exportar só ele.</Note>
       </Section>
     </div>
   );

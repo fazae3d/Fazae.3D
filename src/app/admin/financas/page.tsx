@@ -2,12 +2,14 @@ import Link from "next/link";
 import { ForecastBars, KpiCard, ProgressBar, Section, monthLabel, shortDay } from "@/components/admin/finance-ui";
 import { projectCash } from "@/lib/cash-flow";
 import { buildFinanceAlerts } from "@/lib/finance-alerts";
+import { breakEven } from "@/lib/break-even";
 import { monthGoalProgress, monthlyResults } from "@/lib/finance-stats";
 import { formatPrice } from "@/lib/format";
 import { addDaysToDay, payableRows } from "@/lib/installments";
 import { meiYearProgress } from "@/lib/mei";
 import { round2 } from "@/lib/money";
 import { receivableRows, sumBalance } from "@/lib/receivables";
+import { stockValue } from "@/lib/stock-value";
 import { loadFinanceData } from "@/server/finance-data";
 
 function previousMonthKey(key: string) {
@@ -17,10 +19,11 @@ function previousMonthKey(key: string) {
 
 /** Visão geral de Finanças: o retrato do dia em poucos números e só o que pede uma ação. O detalhe fica em cada aba. */
 export default async function FinanceOverviewPage() {
-  const d = await loadFinanceData();
+  const d = await loadFinanceData({ products: true });
   const { today, cash, finance } = d;
 
-  const open = payableRows(d.expenses, today, d.autoPay).filter((r) => !r.paid);
+  const allRows = payableRows(d.expenses, today, d.autoPay);
+  const open = allRows.filter((r) => !r.paid);
   const overdue = open.filter((r) => r.day < today);
   const dueSoon = open.filter((r) => r.day >= today && r.day <= addDaysToDay(today, finance.dueSoonDays));
   const next30 = open.filter((r) => r.day >= today && r.day <= addDaysToDay(today, 30));
@@ -40,6 +43,9 @@ export default async function FinanceOverviewPage() {
   const current = results.find((r) => r.key === monthKey);
   const previous = results.find((r) => r.key === previousMonthKey(monthKey));
   const profitChange = current && previous && previous.profit !== 0 ? Math.round(((current.profit - previous.profit) / Math.abs(previous.profit)) * 100) : null;
+  const equipmentThisMonth = round2(allRows.filter((r) => r.category === "equipamento" && r.day.slice(0, 7) === monthKey).reduce((sum, r) => sum + r.amount, 0));
+  const balance = breakEven(results, monthKey, equipmentThisMonth);
+  const stock = stockValue(d.products, d.orders, today, finance.stockIdleDays);
   const monthlyGoal = d.settings?.monthlyGoal ?? 0;
   const goal = monthlyGoal > 0 ? monthGoalProgress(d.orders, monthlyGoal) : null;
 
@@ -175,7 +181,43 @@ export default async function FinanceOverviewPage() {
                 </p>
               </div>
             ) : null}
-            {!goal && !mei ? <p className="text-xs text-graphite">Defina a meta mensal em Configurações e o limite do MEI em Regras da loja, Finanças, para acompanhar aqui.</p> : null}
+            {balance ? (
+              <div className="border border-mist p-4">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-sm">Ponto de equilíbrio do mês</p>
+                  <p className="text-xs text-graphite">{balance.breakEvenRevenue !== null ? formatPrice(balance.breakEvenRevenue) : "sem margem para calcular"}</p>
+                </div>
+                {balance.breakEvenRevenue !== null ? (
+                  <>
+                    <div className="mt-2">
+                      <ProgressBar pct={balance.coveragePct ?? 0} tone={(balance.coveragePct ?? 0) >= 100 ? "positive" : "warning"} />
+                    </div>
+                    <p className="mt-2 text-xs text-graphite">
+                      Faturado no mês: {formatPrice(balance.currentRevenue)} ({balance.coveragePct ?? 0}% do equilíbrio). Cobrir {formatPrice(balance.fixedMonthly)} de gastos fixos com {Math.round(balance.grossMargin * 100)}% de margem exige esse faturamento.{" "}
+                      <Link href="/admin/financas/resultado#equilibrio" className="text-petrol hover:underline">
+                        Como é calculado
+                      </Link>
+                    </p>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+            {stock.products > 0 ? (
+              <div className="border border-mist p-4">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-sm">Estoque de pronta entrega</p>
+                  <p className="text-xs text-graphite">{formatPrice(stock.value)} a preço de venda</p>
+                </div>
+                <p className="mt-2 text-xs text-graphite">
+                  {stock.units} peça(s) em {stock.products} produto(s).{" "}
+                  {stock.idleProducts > 0 ? `${formatPrice(stock.idleValue)} (${stock.value > 0 ? Math.round((stock.idleValue / stock.value) * 100) : 0}%) está em produtos que nunca venderam ou não vendem há ${finance.stockIdleDays} dias ou mais.` : "Tudo vendeu recentemente."}{" "}
+                  <Link href="/admin/financas/resultado#estoque" className="text-petrol hover:underline">
+                    Ver produtos
+                  </Link>
+                </p>
+              </div>
+            ) : null}
+            {!goal && !mei && !balance && stock.products === 0 ? <p className="text-xs text-graphite">Defina a meta mensal em Configurações e o limite do MEI em Regras da loja, Finanças, para acompanhar aqui.</p> : null}
           </div>
         </Section>
       </div>
