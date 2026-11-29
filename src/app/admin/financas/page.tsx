@@ -10,7 +10,6 @@ import { addDaysToDay, payableRows } from "@/lib/installments";
 import { meiYearProgress } from "@/lib/mei";
 import { round2 } from "@/lib/money";
 import { receivableRows, sumBalance } from "@/lib/receivables";
-import { stockValue } from "@/lib/stock-value";
 import { loadFinanceData } from "@/server/finance-data";
 
 function previousMonthKey(key: string) {
@@ -21,7 +20,7 @@ function previousMonthKey(key: string) {
 /** Visão geral de Finanças: o retrato do dia em poucos números e só o que pede uma ação. O detalhe fica em cada aba. */
 export default async function FinanceOverviewPage() {
   await requireAdminPage();
-  const d = await loadFinanceData({ products: true });
+  const d = await loadFinanceData();
   const { today, cash, finance } = d;
 
   const allRows = payableRows(d.expenses, today, d.autoPay);
@@ -47,7 +46,6 @@ export default async function FinanceOverviewPage() {
   const profitChange = current && previous && previous.profit !== 0 ? Math.round(((current.profit - previous.profit) / Math.abs(previous.profit)) * 100) : null;
   const equipmentThisMonth = round2(allRows.filter((r) => r.category === "equipamento" && r.day.slice(0, 7) === monthKey).reduce((sum, r) => sum + r.amount, 0));
   const balance = breakEven(results, monthKey, equipmentThisMonth);
-  const stock = stockValue(d.products, d.orders, today, finance.stockIdleDays);
   const monthlyGoal = d.settings?.monthlyGoal ?? 0;
   const goal = monthlyGoal > 0 ? monthGoalProgress(d.orders, monthlyGoal) : null;
 
@@ -204,22 +202,7 @@ export default async function FinanceOverviewPage() {
                 ) : null}
               </div>
             ) : null}
-            {stock.products > 0 ? (
-              <div className="border border-mist p-4">
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-sm">Estoque de pronta entrega</p>
-                  <p className="text-xs text-graphite">{formatPrice(stock.value)} a preço de venda</p>
-                </div>
-                <p className="mt-2 text-xs text-graphite">
-                  {stock.units} peça(s) em {stock.products} produto(s).{" "}
-                  {stock.idleProducts > 0 ? `${formatPrice(stock.idleValue)} (${stock.value > 0 ? Math.round((stock.idleValue / stock.value) * 100) : 0}%) está em produtos que nunca venderam ou não vendem há ${finance.stockIdleDays} dias ou mais.` : "Tudo vendeu recentemente."}{" "}
-                  <Link href="/admin/financas/resultado#estoque" className="text-petrol hover:underline">
-                    Ver produtos
-                  </Link>
-                </p>
-              </div>
-            ) : null}
-            {!goal && !mei && !balance && stock.products === 0 ? <p className="text-xs text-graphite">Defina a meta mensal em Configurações e o limite do MEI em Regras da loja, Finanças, para acompanhar aqui.</p> : null}
+            {!goal && !mei && !balance ? <p className="text-xs text-graphite">Defina a meta mensal em Configurações e o limite do MEI em Regras da loja, Finanças, para acompanhar aqui.</p> : null}
           </div>
         </Section>
       </div>

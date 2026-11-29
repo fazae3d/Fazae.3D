@@ -56,8 +56,6 @@ export type StoreRules = {
     meiAnnualLimit: number;
     /** Mensagem de cobrança do saldo de um pedido (botão Cobrar em Finanças, A receber). */
     chargeMessage: string;
-    /** Produto em estoque sem venda há tantos dias é considerado parado (Resultado, Estoque parado). */
-    stockIdleDays: number;
   };
   quote: { validityDays: number; deliveryText: string; paymentText: string; notesText: string; whatsappText: string };
   production: { deadlineBusinessDays: number; alertBusinessDays: number };
@@ -96,7 +94,7 @@ export const DEFAULT_RULES: StoreRules = {
   storefront: { lowStockThreshold: 5, scarcityThreshold: 2, returnDays: 7 },
   automation: { abandonedCartHours: 2, abandonedCartSecondDays: 3, pendingOrderExpireDays: 4, reactivationDays: 120, reminderCooldownDays: 30, sendGapMinMinutes: 3, sendGapMaxMinutes: 8, queueNoticeAuto: false, productionNoticeAuto: false, readyNoticeAuto: false, mediaKeepDays: 90, bigFileKeepDays: 14 },
   reviews: { rewardValue: 5, rewardMinSubtotal: 30 },
-  finance: { growthMultiplier: 5, growthMonths: 12, autoPayInstallments: true, dueSoonDays: 3, receivableLateDays: 7, meiAnnualLimit: 81000, chargeMessage: DEFAULT_CHARGE_MESSAGE, stockIdleDays: 60 },
+  finance: { growthMultiplier: 5, growthMonths: 12, autoPayInstallments: true, dueSoonDays: 3, receivableLateDays: 7, meiAnnualLimit: 81000, chargeMessage: DEFAULT_CHARGE_MESSAGE },
   quote: {
     validityDays: 7,
     deliveryText: "7 a 10 dias úteis após a confirmação do pagamento.",
@@ -295,17 +293,6 @@ export const RULE_FIELDS: FieldSpec[] = [
     hint: "Já vem escrita na caixa do Conversas quando você clica em Cobrar (nada é enviado até você apertar Enviar). Use {{nome}} (primeiro nome), {{pedido}} e {{saldo}}.",
     kind: "textarea",
     maxLength: 500,
-  },
-  {
-    path: "finance.stockIdleDays",
-    group: "financas",
-    label: "Estoque parado: produto sem vender há",
-    hint: "Em Finanças, Resultado, o estoque de pronta entrega que não vende há esse tempo (ou nunca vendeu) aparece como parado, para você decidir o que promover.",
-    kind: "number",
-    min: 7,
-    max: 365,
-    integer: true,
-    unit: "dias",
   },
   { path: "finance.autoPayInstallments", group: "financas", label: "Parcela vencida conta como paga sozinha", hint: "Ligado: no dia do vencimento a parcela sai do caixa automaticamente. Desligado: ela fica “vencida” até você marcar como paga em Finanças (Contas do mês), e só então sai do caixa.", kind: "toggle" },
 
