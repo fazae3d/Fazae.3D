@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { EmptyState } from "@/components/admin/empty-state";
 import Link from "next/link";
 import { getAllReviewsForAdmin } from "@/server/repositories/review-repository";
@@ -11,6 +12,7 @@ function formatDate(iso: string) {
 }
 
 export default async function AdminReviewsPage() {
+  await requireAdminPage();
   const [reviews, products] = await Promise.all([
     withReadFallback(() => getAllReviewsForAdmin(), []),
     withReadFallback(() => getAllProducts(), fallbackProducts),

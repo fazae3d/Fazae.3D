@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { FilterChip, Note, Section } from "@/components/admin/finance-ui";
 import { FinanceCardManager } from "@/components/admin/finance-card-manager";
@@ -13,6 +14,7 @@ type View = (typeof VIEWS)[number]["key"];
 
 /** Cadastros de Finanças: os cartões (com fechamento e vencimento) e as categorias de gasto, tudo editável pelo painel. */
 export default async function FinanceRegistersPage({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
+  await requireAdminPage();
   const { ver } = await searchParams;
   const view: View = VIEWS.some((v) => v.key === ver) ? (ver as View) : "cartoes";
   const d = await loadFinanceData();

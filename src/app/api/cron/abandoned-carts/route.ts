@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isCronAuthorized } from "@/lib/cron-auth";
 import { escapeHtml, sendEmail } from "@/lib/email";
 import { getEmailContactUrl, renderEmailLayout, renderOrderItemsTable, renderTotalHighlight } from "@/lib/email-template";
 import { firstName, formatPrice } from "@/lib/format";
@@ -23,12 +24,8 @@ import { getStoreRules } from "@/server/store-rules";
  * `Authorization: Bearer ${CRON_SECRET}` automatically once that env var is
  * set on the project, see https://vercel.com/docs/cron-jobs/manage-cron-jobs#securing-cron-jobs
  */
-function isAuthorized(request: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  // Em produção, sem CRON_SECRET a rota fica fechada (antes ficava aberta para qualquer um disparar e-mails).
-  if (!secret) return process.env.NODE_ENV !== "production";
-  return request.headers.get("authorization") === `Bearer ${secret}`;
-}
+// Em produção, sem CRON_SECRET a rota fica fechada; a comparação do segredo é em tempo constante (lib/cron-auth).
+const isAuthorized = (request: NextRequest) => isCronAuthorized(request);
 
 /** Cupom oferecido no 2º lembrete: o de boas-vindas das Regras da loja (só se existir e estiver ativo em Cupons). */
 async function activeCouponCode(code: string): Promise<string | null> {

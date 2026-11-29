@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { notFound } from "next/navigation";
 import { findCoupon } from "@/server/repositories/coupon-repository";
 import { CouponForm } from "@/components/admin/coupon-form";
@@ -6,6 +7,7 @@ import { withReadFallback } from "@/lib/db-fallback";
 import { fallbackCoupons } from "@/server/demo-fallback";
 
 export default async function EditCouponPage({ params }: { params: Promise<{ code: string }> }) {
+  await requireAdminPage();
   const { code } = await params;
   const coupon = await withReadFallback(
     () => findCoupon(code),

@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { EmptyState } from "@/components/admin/empty-state";
 import { AuditRestoreButton } from "@/components/admin/audit-restore-button";
@@ -105,6 +106,7 @@ function Entry({ entry }: { entry: AuditEntryView }) {
 }
 
 export default async function AdminActivityPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  await requireAdminPage();
   const params = await searchParams;
   const filters: AuditFilters = { q: params.q, quem: params.quem, tipo: params.tipo, area: params.area, de: params.de, ate: params.ate };
   const page = Math.max(1, Number(params.p) || 1);

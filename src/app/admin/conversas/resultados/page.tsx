@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { PageHeader } from "@/components/admin/page-header";
 import { withReadFallback } from "@/lib/db-fallback";
 import { formatDuration, pct, type WaResults } from "@/lib/wa-results";
@@ -30,6 +31,7 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
 }
 
 export default async function ResultadosPage() {
+  await requireAdminPage();
   const [results, cadences] = await Promise.all([withReadFallback(() => getWaResults(90), EMPTY), withReadFallback(() => listCadences(), [])]);
   const nameOf = (id: string) => cadences.find((c) => c.id === id)?.name ?? "Cadência removida";
   const stepText = (id: string, index: number) => cadences.find((c) => c.id === id)?.steps[index]?.text ?? "";

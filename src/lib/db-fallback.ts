@@ -5,7 +5,9 @@
 export async function withReadFallback<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await fn();
-  } catch {
+  } catch (error) {
+    // Antes o erro sumia sem deixar rastro e a tela mostrava dados de demonstração como se fossem reais. Agora ele fica no log do servidor.
+    console.error("[leitura] falhou e a tela usou os dados de reserva", error);
     return fallback;
   }
 }
@@ -18,7 +20,8 @@ export async function withReadFallback<T>(fn: () => Promise<T>, fallback: T): Pr
 export async function readWithStatus<T>(fn: () => Promise<T>, fallback: T): Promise<{ data: T; usedFallback: boolean }> {
   try {
     return { data: await fn(), usedFallback: false };
-  } catch {
+  } catch (error) {
+    console.error("[leitura] falhou e a tela usou os dados de reserva", error);
     return { data: fallback, usedFallback: true };
   }
 }

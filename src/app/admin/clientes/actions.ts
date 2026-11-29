@@ -75,10 +75,16 @@ export async function createCustomerAction(input: CustomerCreateInput): Promise<
       phone: parsed.data.phone,
       email: parsed.data.email || undefined,
     });
-    const customer = await updateCustomerCrmInfo(created.id, {
-      notes: parsed.data.notes,
-      tags: parseTags(parsed.data.tagsRaw),
-    });
+    // Se o telefone já era de um cliente, ele é reaproveitado: o que foi digitado agora se soma às notas e às tags dele, sem apagar nada.
+    const newTags = parseTags(parsed.data.tagsRaw);
+    const newNotes = parsed.data.notes?.trim() ?? "";
+    const customer =
+      newTags.length === 0 && !newNotes
+        ? created
+        : await updateCustomerCrmInfo(created.id, {
+            notes: created.notes && newNotes && created.notes !== newNotes ? `${created.notes}\n${newNotes}` : (newNotes || created.notes),
+            tags: [...new Set([...(created.tags ?? []), ...newTags])],
+          });
     revalidateCustomerPaths(created.id);
     return { success: true, customer: customer ?? created };
   });

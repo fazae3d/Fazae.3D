@@ -47,7 +47,7 @@ export function ProductionItemForm({ products }: { products: ProductOption[] }) 
   };
 
   return (
-    <div className="mb-6 border border-mist p-5">
+    <div className="border border-mist p-5">
       <p className="label-caps mb-4 text-xs text-graphite">Registrar item de produção</p>
       <p className="mb-4 text-xs text-graphite">
         Pra peças feitas por conta própria (estoque, amostra, teste), sem venda ou encomenda associada. Não precisa

@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { PageHeader } from "@/components/admin/page-header";
 import { ReactivationList, type ReactivationRow } from "@/components/admin/reactivation-list";
 import { daysSince, isInactive, wasRecentlyReminded } from "@/lib/customer-insights";
@@ -9,6 +10,7 @@ import { getCustomersWithMetrics } from "@/server/repositories/customer-reposito
 export const metadata = { title: "Clientes para reativar" };
 
 export default async function ReactivationPage() {
+  await requireAdminPage();
   const [customers, rules] = await Promise.all([withReadFallback(() => getCustomersWithMetrics(), []), getStoreRules()]);
   const { reactivationDays, reminderCooldownDays } = rules.automation;
   const now = new Date();

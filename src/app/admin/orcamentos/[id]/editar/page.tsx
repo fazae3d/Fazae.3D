@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
 import { QuoteForm, type QuoteFormInitial } from "@/components/admin/quote-form";
@@ -9,6 +10,7 @@ import { getStoreRules } from "@/server/store-rules";
 import { isValidPixKey } from "@/lib/pix";
 
 export default async function EditQuotePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdminPage();
   const { id } = await params;
   const quote = await getQuote(id).catch(() => undefined);
   if (!quote) notFound();

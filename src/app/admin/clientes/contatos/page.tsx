@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { AddContactForm } from "@/components/admin/add-contact-form";
 import { EmptyState } from "@/components/admin/empty-state";
@@ -11,6 +12,7 @@ export const metadata = { title: "Contatos de novidades" };
 const SOURCE_LABELS: Record<string, string> = { rodape: "Rodapé da loja", home: "Página inicial", checkout: "Checkout", painel: "Adicionado no painel" };
 
 export default async function ContactsPage() {
+  await requireAdminPage();
   const subscribers = await withReadFallback(() => getAllSubscribers(), []);
   const active = subscribers.filter((s) => !s.unsubscribedAt);
 

@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { PageHeader } from "@/components/admin/page-header";
 import { StoreRulesForm } from "@/components/admin/store-rules-form";
 import { getStoreRules } from "@/server/store-rules";
@@ -6,6 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Regras da loja" };
 
 export default async function StoreRulesPage() {
+  await requireAdminPage();
   const rules = await getStoreRules({ fresh: true });
 
   return (

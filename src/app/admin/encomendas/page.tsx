@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { getAllCustomOrderRequests } from "@/server/repositories/custom-order-request-repository";
 import { EncomendasBoard } from "@/components/admin/encomendas-board";
@@ -9,6 +10,7 @@ import { fallbackCustomOrderRequests } from "@/server/demo-fallback";
 export const metadata = { title: "Encomendas" };
 
 export default async function AdminCustomOrderRequestsPage() {
+  await requireAdminPage();
   const requests = await withReadFallback(() => getAllCustomOrderRequests(), fallbackCustomOrderRequests);
 
   return (

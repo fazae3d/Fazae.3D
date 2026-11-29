@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { OpenInConversas } from "@/components/admin/open-in-conversas";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -26,10 +27,11 @@ const REQUEST_STATUS_LABELS: Record<CustomRequestStatus, string> = {
 };
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric", timeZone: "America/Fortaleza" });
 }
 
 export default async function AdminCustomerDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdminPage();
   const { id } = await params;
 
   const customer = await withReadFallback(

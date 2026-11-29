@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { PageHeader, StatusBadge } from "@/components/admin/page-header";
 import { withReadFallback } from "@/lib/db-fallback";
@@ -13,6 +14,7 @@ export const metadata = { title: "Melhores clientes" };
 const LIMIT = 20;
 
 export default async function BestCustomersPage({ searchParams }: { searchParams: Promise<{ ordem?: string }> }) {
+  await requireAdminPage();
   const { ordem } = await searchParams;
   const by = ordem === "quantidade" ? "quantidade" : "valor";
 

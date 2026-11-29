@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader, StatusBadge } from "@/components/admin/page-header";
@@ -14,6 +15,7 @@ import { quotePix } from "@/lib/pix";
 import { quoteCardTerms } from "@/lib/quote";
 
 export default async function QuoteDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdminPage();
   const { id } = await params;
   const quote = await getQuote(id).catch(() => undefined);
   if (!quote) notFound();

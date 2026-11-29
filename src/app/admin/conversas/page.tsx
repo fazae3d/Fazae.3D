@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
 import { WhatsAppChat } from "@/components/admin/whatsapp-chat";
@@ -43,6 +44,7 @@ function ago(iso: string, now = Date.now()) {
 }
 
 export default async function ConversasPage({ searchParams }: { searchParams: Promise<{ c?: string; f?: string; etapa?: string; q?: string; texto?: string }> }) {
+  await requireAdminPage();
   const { c, f, etapa, q, texto } = await searchParams;
   const provider = getWhatsAppProvider();
   const stage = LEAD_STAGES.some((s) => s.key === etapa) ? etapa : undefined;

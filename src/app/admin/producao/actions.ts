@@ -22,9 +22,9 @@ import type { ProductionStage } from "@/generated/prisma/client";
 import type { Order, OrderItem, ProductionItem } from "@/server/types";
 import { withMutationFallback } from "@/lib/db-fallback";
 import { logAdminAction } from "@/server/audit";
-import { getStoreRules } from "@/server/store-rules";
 import { sendProductionNotice, sendReviewRequest } from "@/server/whatsapp/automation";
-import { isNoticeEvent, stageNoticeFor } from "@/lib/stage-notices";
+import { isNoticeEvent } from "@/lib/stage-notices";
+import { autoStageNotice } from "@/server/production-notices";
 
 function slugify(text: string) {
   return text
@@ -48,6 +48,9 @@ export async function updateProductionAction(
   if (!(await requireAdmin())) {
     return { success: false, error: "Acesso restrito ao administrador." };
   }
+  if (data.depositAmount !== undefined && (!Number.isFinite(data.depositAmount) || data.depositAmount < 0)) {
+    return { success: false, error: "Informe um valor de sinal válido." };
+  }
   // TODO(fase DB): remove o try/catch quando a Fazaê tiver o próprio banco, hoje a escrita real falharia sem Supabase configurado.
   const result = await withMutationFallback(() =>
     updateOrderProduction(orderId, {
@@ -60,19 +63,15 @@ export async function updateProductionAction(
     await logAdminAction("pedido.producao", "Order", orderId, { etapa: data.stage, prazo: data.deadline, sinalRecebido: data.depositAmount });
     revalidatePath("/admin/producao");
     revalidatePath("/admin/pedidos");
-    // Aviso automático da etapa (só se a regra daquela etapa estiver ligada; nunca derruba a mudança de etapa).
-    const notice = stageNoticeFor(data.stage);
-    if (notice) {
-      try {
-        const rules = await getStoreRules({ fresh: true });
-        if (rules.automation[notice.autoRule]) {
-          const sent = await sendProductionNotice(orderId, notice.event);
-          if (sent.ok) await logAdminAction("pedido.aviso-producao", "Order", orderId, { etapa: notice.event, automatico: true });
-        }
-      } catch (error) {
-        console.error("[producao] erro no aviso automático", error);
-      }
+    // A etapa nova também moveu o status do pedido (Pedidos e Produção andam juntos): fica registrado na Atividade. O cliente não recebe
+    // aviso de status por isso: mover o card é um ato interno, os avisos ao cliente são os da etapa, abaixo, e os do status em Pedidos.
+    if (result.statusChanged) {
+      await logAdminAction("pedido.status", "Order", orderId, { de: result.previousStatus, para: result.order.status, origem: "Produção" });
+      revalidatePath("/conta/pedidos");
+      revalidatePath("/rastreamento");
     }
+    // Aviso automático da etapa (só se a regra daquela etapa estiver ligada; nunca derruba a mudança de etapa).
+    await autoStageNotice(orderId, data.stage);
   }
   return result;
 }

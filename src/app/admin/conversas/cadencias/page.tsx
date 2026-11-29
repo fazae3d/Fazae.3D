@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { EmptyState } from "@/components/admin/empty-state";
 import { CadenceActiveToggle } from "@/components/admin/whatsapp-cadence-controls";
@@ -16,6 +17,7 @@ const FALLBACK_CONFIG: WaConfigView = DEFAULT_WA_CONFIG;
 const FALLBACK_BUDGET: SendBudget = { limit: 20, sentToday: 0, remaining: 20 };
 
 export default async function CadenciasPage() {
+  await requireAdminPage();
   const [config, cadences] = await Promise.all([
     withReadFallback(() => getWaConfig(), FALLBACK_CONFIG),
     withReadFallback(() => listCadences(), [] as CadenceView[]),

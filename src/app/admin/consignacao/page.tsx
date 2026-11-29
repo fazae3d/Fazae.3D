@@ -1,9 +1,11 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { EmptyState } from "@/components/admin/empty-state";
 import Link from "next/link";
 import { getAllConsigneesWithSummary } from "@/server/repositories/consignment-repository";
 import { formatPrice } from "@/lib/format";
 import { formatDocument } from "@/lib/cpf";
 import { withReadFallback } from "@/lib/db-fallback";
+import { storeDayKey } from "@/lib/store-time";
 
 function formatDate(iso?: string) {
   if (!iso) return "Sem data";
@@ -12,10 +14,12 @@ function formatDate(iso?: string) {
 
 function isOverdue(iso?: string) {
   if (!iso) return false;
-  return new Date(iso).getTime() < Date.now();
+  // A visita é um dia (guardado como meia-noite UTC): só está atrasada depois que o dia passou, pelo calendário da loja.
+  return iso.slice(0, 10) < storeDayKey(new Date());
 }
 
 export default async function AdminConsignmentPage() {
+  await requireAdminPage();
   const consignees = await withReadFallback(() => getAllConsigneesWithSummary(), []);
 
   const totalValueOpen = consignees.reduce((sum, c) => sum + c.totalValueOpen, 0);

@@ -1,7 +1,7 @@
 "use client";
 
 import { orderBalanceDue } from "@/lib/admin-stats";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Order, ProductionItem } from "@/server/types";
 import type { ProductionStage } from "@/generated/prisma/client";
@@ -77,7 +77,9 @@ function OrderEditForm({
 
   const handleSave = async () => {
     setPending(true);
-    await onSave({ deadline: deadline || null, depositAmount: Number(depositAmount) || 0 });
+    // O sinal só vai junto se foi alterado aqui: senão, salvar só o prazo regravaria um sinal velho por cima de um pagamento registrado em Pedidos.
+    const depositChanged = (Number(depositAmount) || 0) !== (order.depositAmount ?? 0);
+    await onSave({ deadline: deadline || null, ...(depositChanged ? { depositAmount: Number(depositAmount) || 0 } : {}) });
     setPending(false);
   };
 
@@ -208,11 +210,15 @@ function ItemEditForm({
 export function ProductionBoard({ cards: initialCards, products, noticeSent, deadlineRules }: { cards: ProductionCard[]; products: SaleProduct[]; noticeSent: string[]; deadlineRules: { days: number; alertDays: number } }) {
   const router = useRouter();
   const [cards, setCards] = useState(initialCards);
+  const [seenCards, setSeenCards] = useState(initialCards);
+  // Quando o servidor entrega uma lista nova (por exemplo depois de mover o pedido em Pedidos, ou do formulário de novo item), o estado
+  // local passa a refletir essa lista; fora isso ele só guarda a mudança otimista de um card que acabou de ser movido.
+  if (seenCards !== initialCards) {
+    setSeenCards(initialCards);
+    setCards(initialCards);
+  }
   const [sellingId, setSellingId] = useState<string | null>(null);
-  // Re-sync whenever the server component hands us a fresh array (e.g. after
-  // router.refresh() following the "novo item" form), local state otherwise
-  // only reflects props from the initial mount.
-  useEffect(() => setCards(initialCards), [initialCards]);
+  const [showDelivered, setShowDelivered] = useState(false);
   const [view, setView] = useState<"lista" | "kanban">("kanban");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -347,9 +353,18 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
     data: { stage?: ProductionStage; deadline?: string | null; depositAmount?: number },
   ) => {
     setError(null);
+    const before = cards.find((c) => c.id === orderId);
+    const previousStage = before?.kind === "order" ? (before.order.productionStage ?? "inicio") : undefined;
     if (data.stage) applyLocalStage(orderId, data.stage);
     const result = await updateProductionAction(orderId, data);
-    if (!result.success) setError(result.error);
+    if (!result.success) {
+      // O servidor recusou: o card volta para a coluna onde estava, senão a tela mostraria uma etapa que não foi salva.
+      if (data.stage && previousStage) applyLocalStage(orderId, previousStage);
+      setError(result.error);
+      return;
+    }
+    // A etapa nova pode ter mudado o status do pedido: atualiza a tela com o que o servidor guardou.
+    if (data.stage) router.refresh();
   };
 
   const handleItemSave = async (
@@ -357,9 +372,14 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
     data: { stage?: ProductionStage; deadline?: string | null; quantity?: number; notes?: string },
   ) => {
     setError(null);
+    const before = cards.find((c) => c.id === id);
+    const previousStage = before?.kind === "item" ? before.item.stage : undefined;
     if (data.stage) applyLocalStage(id, data.stage);
     const result = await updateProductionItemAction(id, data);
-    if (!result.success) setError(result.error);
+    if (!result.success) {
+      if (data.stage && previousStage) applyLocalStage(id, previousStage);
+      setError(result.error);
+    }
   };
 
   const handleItemDelete = async (id: string) => {
@@ -432,6 +452,10 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
   }
 
   const sellingCard = cards.find((c) => c.kind === "item" && c.id === sellingId);
+  // Pedido entregue já terminou o caminho: sai das colunas para elas mostrarem só o que ainda está andando (botão abaixo traz de volta).
+  const isDelivered = (card: ProductionCard) => card.kind === "order" && card.order.status === "Entregue";
+  const deliveredCount = cards.filter(isDelivered).length;
+  const visibleCards = showDelivered ? cards : cards.filter((card) => !isDelivered(card));
 
   return (
     <div>
@@ -467,6 +491,16 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
         >
           Kanban
         </button>
+        {deliveredCount > 0 ? (
+          <button
+            type="button"
+            onClick={() => setShowDelivered((v) => !v)}
+            aria-pressed={showDelivered}
+            className={`label-caps border px-3.5 py-2 text-[11px] transition-colors ${showDelivered ? "border-petrol text-petrol" : "border-mist text-graphite hover:border-ink"}`}
+          >
+            {showDelivered ? `Esconder entregues (${deliveredCount})` : `Mostrar entregues (${deliveredCount})`}
+          </button>
+        ) : null}
       </div>
 
       {deadlineSummary.late + deadlineSummary.near > 0 ? (
@@ -479,7 +513,7 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
 
       {error && <p className="mb-4 text-[11px] text-red-500">{error}</p>}
 
-      {cards.length === 0 ? (
+      {visibleCards.length === 0 ? (
         <div className="border border-mist px-6 py-16 text-center text-graphite">
           Nenhum pedido ou item em produção no momento.
         </div>
@@ -498,7 +532,7 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
               </tr>
             </thead>
             <tbody className="divide-y divide-mist">
-              {cards.map((card) => (
+              {visibleCards.map((card) => (
                 <Fragment key={card.id}>
                   <tr>
                     <td className="px-4 py-3">
@@ -569,10 +603,12 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
       ) : (
         <KanbanBoard
           columns={BOARD_COLUMNS}
-          items={cards}
+          items={visibleCards}
           getItemId={(card) => card.id}
           getItemColumn={columnOf}
           onMove={handleMove}
+          // "Avaliação enviada" só se alcança pelo botão Enviar pesquisa; e um pedido já nela não precisa voltar para Finalizado.
+          canMove={(card, key) => key !== "avaliacao" && !(columnOf(card) === "avaliacao" && key === "finalizado")}
           renderCard={(card) => (
             <div className="flex flex-col gap-2">
               {renderCardContent(card)}

@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { PageHeader } from "@/components/admin/page-header";
 import { QuoteForm, type QuoteFormInitial } from "@/components/admin/quote-form";
 import { withReadFallback } from "@/lib/db-fallback";
@@ -12,6 +13,7 @@ import { formatPhone } from "@/lib/whatsapp";
 import { loadQuoteFormOptions } from "../form-data";
 
 export default async function NewQuotePage({ searchParams }: PageProps<"/admin/orcamentos/novo">) {
+  await requireAdminPage();
   const params = await searchParams;
   const leadId = typeof params.lead === "string" ? params.lead : "";
   const lead = leadId ? await withReadFallback(() => getCustomOrderRequest(leadId), undefined) : undefined;

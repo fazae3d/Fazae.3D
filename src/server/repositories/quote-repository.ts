@@ -92,10 +92,23 @@ export async function createQuote(input: QuoteInput): Promise<Quote> {
   return toQuote(await db.quote.create({ data: toData(input) }));
 }
 
+/**
+ * Na edição, campo opcional que ficou vazio no formulário precisa APAGAR o valor antigo (null): o Prisma ignora `undefined`, e o
+ * orçamento continuava com o e-mail, as observações e até o acréscimo do cartão antigos. `linkedRequestId` fica de fora de propósito
+ * (o formulário de edição não o envia, e limpá-lo desfaria o vínculo com a encomenda).
+ */
+function toUpdateData(input: QuoteInput) {
+  const data = toData(input);
+  const clearable = ["customerPhone", "customerEmail", "customerDocument", "customerAddress", "title", "deliveryTime", "paymentTerms", "notes", "pixDepositPct", "paymentMethod", "cardSurcharge", "cardInstallments"] as const;
+  const out: Record<string, unknown> = { ...data };
+  for (const key of clearable) if (out[key] === undefined) out[key] = null;
+  return out as typeof data;
+}
+
 export async function updateQuote(id: string, input: QuoteInput): Promise<Quote | null> {
   const existing = await db.quote.findUnique({ where: { id }, select: { id: true } });
   if (!existing) return null;
-  return toQuote(await db.quote.update({ where: { id }, data: toData(input) }));
+  return toQuote(await db.quote.update({ where: { id }, data: toUpdateData(input) }));
 }
 
 export type QuoteLoss = { reason?: string; note?: string };

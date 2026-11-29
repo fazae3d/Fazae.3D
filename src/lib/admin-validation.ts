@@ -29,6 +29,8 @@ export const productFormSchema = z.object({
   price: z.union([z.number().positive(), z.literal("")]).optional(),
   compareAtPrice: z.union([z.number().positive(), z.literal("")]).optional(),
   stock: z.number("Use um número inteiro.").int("Use um número inteiro.").min(0, "Estoque não pode ser negativo."),
+  /** Estoque que o formulário mostrava ao abrir: se não foi alterado, o salvamento não regrava o estoque (uma venda pode ter baixado nesse meio tempo). */
+  initialStock: z.number().optional(),
   materials: z.array(productMaterialOptionSchema).min(1, "Adicione ao menos um material."),
   scaleOptions: z.array(z.string().min(1)).optional(),
   weightGrams: z.union([z.number().int().positive(), z.literal("")]).optional(),
@@ -154,7 +156,6 @@ export const manualSaleFormSchema = z.object({
     "Enviado",
     "Em trânsito",
     "Entregue",
-    "Cancelado",
   ]),
   productionPending: z.boolean().optional(),
   /** Frete cobrado do cliente (R$). Vazio ou 0 = sem frete. */

@@ -9,6 +9,7 @@ import { adjustRawMaterialStock } from "./raw-material-repository";
 import { randomInt } from "crypto";
 import { upsertCustomerFromContact } from "./customer-repository";
 import { addBusinessDays } from "@/lib/business-days";
+import { stageAfterStatusChange, stageForNewOrder, statusAfterStageChange, statusForNewOrder } from "@/lib/order-flow";
 import { getStoreRules } from "../store-rules";
 
 export type { Order, OrderItem, OrderStatus, PaymentMethod } from "../types";
@@ -134,8 +135,10 @@ export async function addOrder(
   options?: { forceProductionPending?: boolean; productionStage?: ProductionStage; reserveStock?: boolean },
 ): Promise<Order> {
   const { createdAt, address, ...rest } = order;
-  const productionStage =
-    options?.productionStage ?? (options?.forceProductionPending ? "inicio" : await determineProductionStage(order));
+  // Etapa e status já nascem juntos (só para frente): venda lançada como "Entregue" e com produção pendente nasce finalizada, e assim por diante.
+  const stage = options?.productionStage ?? (options?.forceProductionPending ? "inicio" : await determineProductionStage(order));
+  const productionStage = stageForNewOrder(rest.status, stage);
+  const status = statusForNewOrder(rest.status, productionStage);
   const reserve = options?.reserveStock === true;
   // Pedido que vai para a produção já nasce com o prazo combinado (dias úteis das Regras da loja), se ninguém informou outro.
   const productionDeadline =
@@ -147,6 +150,7 @@ export async function addOrder(
     return tx.order.create({
       data: {
         ...rest,
+        status,
         createdAt: new Date(createdAt),
         items: rest.items as unknown as Prisma.InputJsonValue,
         address: address ? (address as unknown as Prisma.InputJsonValue) : undefined,
@@ -192,7 +196,12 @@ export type UpdateOrderResult = { success: true; order: Order } | { success: fal
 
 /** Like UpdateOrderResult, plus the status the order had right before this update, lets callers tell whether it's worth notifying the customer. */
 export type OrderStatusUpdateResult =
-  | { success: true; order: Order; previousStatus: OrderStatus }
+  | { success: true; order: Order; previousStatus: OrderStatus; /** Nova etapa da produção, quando a mudança de status também moveu o pedido na Produção. */ stageChanged?: ProductionStage }
+  | { success: false; error: string };
+
+/** Resultado de mudar a produção do pedido; `statusChanged` indica que a etapa nova também mudou o status do pedido. */
+export type ProductionUpdateResult =
+  | { success: true; order: Order; previousStatus: OrderStatus; statusChanged: boolean }
   | { success: false; error: string };
 
 export async function updateOrderStatus(
@@ -202,10 +211,13 @@ export async function updateOrderStatus(
 ): Promise<OrderStatusUpdateResult> {
   const existing = await db.order.findUnique({ where: { id } });
   if (!existing) return { success: false, error: "Pedido não encontrado." };
+  // Mover o pedido em Pedidos também move na Produção (regras em lib/order-flow).
+  const nextStage = stageAfterStatusChange(status, existing.productionStage as ProductionStage);
   const updated = await db.order.update({
     where: { id },
     data: {
       status,
+      ...(nextStage ? { productionStage: nextStage } : {}),
       ...(tracking !== undefined ? { tracking: tracking || null } : {}),
       // Quando virou "Entregue" (uma vez só): base do pós-venda automático.
       ...(status === "Entregue" && !existing.deliveredAt ? { deliveredAt: new Date() } : {}),
@@ -213,7 +225,7 @@ export async function updateOrderStatus(
   });
   // Cancelar um pedido que tinha estoque reservado devolve as peças e os insumos (uma vez só).
   if (status === "Cancelado" && existing.status !== "Cancelado") await releaseReservation(id);
-  return { success: true, order: toOrder(updated), previousStatus: existing.status as OrderStatus };
+  return { success: true, order: toOrder(updated), previousStatus: existing.status as OrderStatus, ...(nextStage ? { stageChanged: nextStage } : {}) };
 }
 
 /**
@@ -425,9 +437,14 @@ export async function findStaleUnpaidOrders(olderThan: Date): Promise<Order[]> {
 export async function updateOrderProduction(
   id: string,
   data: { stage?: ProductionStage; deadline?: Date | null; depositAmount?: number },
-): Promise<UpdateOrderResult> {
+): Promise<ProductionUpdateResult> {
   const existing = await db.order.findUnique({ where: { id } });
   if (!existing) return { success: false, error: "Pedido não encontrado." };
+  // Mover o pedido na Produção também move o status em Pedidos (regras em lib/order-flow). Só quando a etapa de fato muda.
+  const nextStatus =
+    data.stage !== undefined && data.stage !== existing.productionStage
+      ? statusAfterStageChange(data.stage, existing.status as OrderStatus, existing.paymentStatus === "approved")
+      : null;
   // Entrou na produção sem prazo (ex.: "Enviar para a produção" num pedido antigo): ganha o prazo padrão, contado a partir de hoje.
   const needsDefaultDeadline =
     (data.stage === "inicio" || data.stage === "em_producao") && !existing.productionDeadline && data.deadline === undefined;
@@ -437,11 +454,12 @@ export async function updateOrderProduction(
     data: {
       ...(defaultDeadline ? { productionDeadline: defaultDeadline } : {}),
       ...(data.stage !== undefined ? { productionStage: data.stage } : {}),
+      ...(nextStatus ? { status: nextStatus } : {}),
       ...(data.deadline !== undefined ? { productionDeadline: data.deadline } : {}),
       ...(data.depositAmount !== undefined ? { depositAmount: data.depositAmount } : {}),
     },
   });
-  return { success: true, order: toOrder(updated) };
+  return { success: true, order: toOrder(updated), previousStatus: existing.status as OrderStatus, statusChanged: nextStatus !== null };
 }
 
 export type DeleteOrderResult = { success: true } | { success: false; error: string };

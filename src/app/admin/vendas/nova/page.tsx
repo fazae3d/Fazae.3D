@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { ManualSaleForm } from "@/components/admin/manual-sale-form";
 import { getAllProducts } from "@/server/repositories/product-repository";
 import { withReadFallback } from "@/lib/db-fallback";
@@ -8,6 +9,7 @@ import { getAllMaterials } from "@/server/repositories/material-repository";
 import { PageHeader } from "@/components/admin/page-header";
 
 export default async function NewManualSalePage() {
+  await requireAdminPage();
   const [products, settings, materials, customers] = await Promise.all([
     withReadFallback(() => getAllProducts(), fallbackProducts),
     withReadFallback(() => getSettings(), null),

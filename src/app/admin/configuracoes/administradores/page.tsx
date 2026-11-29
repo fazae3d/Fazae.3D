@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { auth } from "@/auth";
 import { AdminManager } from "@/components/admin/admin-manager";
 import { PageHeader } from "@/components/admin/page-header";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Administradores" };
 
 export default async function AdministratorsPage() {
+  await requireAdminPage();
   const [session, admins] = await Promise.all([auth(), withReadFallback(() => listAdmins(), [])]);
   return (
     <div className="max-w-3xl">

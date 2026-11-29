@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { ForecastBars, KpiCard, ProgressBar, Section, monthLabel, shortDay } from "@/components/admin/finance-ui";
 import { projectCash } from "@/lib/cash-flow";
@@ -19,6 +20,7 @@ function previousMonthKey(key: string) {
 
 /** Visão geral de Finanças: o retrato do dia em poucos números e só o que pede uma ação. O detalhe fica em cada aba. */
 export default async function FinanceOverviewPage() {
+  await requireAdminPage();
   const d = await loadFinanceData({ products: true });
   const { today, cash, finance } = d;
 

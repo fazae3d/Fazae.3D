@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { PageHeader } from "@/components/admin/page-header";
 import { EmptyState } from "@/components/admin/empty-state";
 import { UnidentifiedOrders, type UnidentifiedGroup } from "@/components/admin/unidentified-orders";
@@ -18,6 +19,7 @@ function nameKey(name: string) {
 }
 
 export default async function UnidentifiedOrdersPage() {
+  await requireAdminPage();
   const [orders, customers] = await Promise.all([withReadFallback(() => getUnidentifiedOrders(), []), withReadFallback(() => getAllCustomers(), [])]);
 
   const byName = new Map<string, UnidentifiedGroup & { names: Map<string, number> }>();

@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { PageHeader, StatusBadge, type BadgeTone } from "@/components/admin/page-header";
 import { BulkCancelButton, QueueRowActions, ResumeButton } from "@/components/admin/whatsapp-queue-actions";
@@ -59,6 +60,7 @@ function Stat({ label, value, hint }: { label: string; value: number | string; h
 }
 
 export default async function FilaPage({ searchParams }: { searchParams: Promise<{ aba?: string; cad?: string; q?: string }> }) {
+  await requireAdminPage();
   const { aba, cad, q } = await searchParams;
   const tab: Tab = aba === "enviadas" || aba === "encerradas" ? aba : "fila";
   const now = new Date();

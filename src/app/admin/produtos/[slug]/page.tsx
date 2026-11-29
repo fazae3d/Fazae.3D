@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { notFound } from "next/navigation";
 import { getAllCategories, getProduct } from "@/lib/demo-data";
 import { getAllMaterials } from "@/server/repositories/material-repository";
@@ -9,6 +10,7 @@ import { withReadFallback } from "@/lib/db-fallback";
 import { fallbackCategories, fallbackMaterials, fallbackProductMaterialUsages, fallbackProducts, fallbackRawMaterials } from "@/server/demo-fallback";
 
 export default async function EditProductPage({ params }: PageProps<"/admin/produtos/[slug]">) {
+  await requireAdminPage();
   const { slug } = await params;
   const product = await withReadFallback(
     () => getProduct(slug),

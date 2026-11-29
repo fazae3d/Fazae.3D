@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { PageHeader } from "@/components/admin/page-header";
 import { WhatsAppAutomationForm } from "@/components/admin/whatsapp-automation-form";
 import { WhatsAppOptOutList } from "@/components/admin/whatsapp-optout-list";
@@ -10,6 +11,7 @@ import { DEFAULT_AUTOMATION, getAutomationSettings, listOptedOut } from "@/serve
 export const dynamic = "force-dynamic";
 
 export default async function AjustesPage() {
+  await requireAdminPage();
   const [replies, automation, config, optedOut] = await Promise.all([
     withReadFallback(() => listQuickReplies(), []),
     withReadFallback(() => getAutomationSettings(), DEFAULT_AUTOMATION),

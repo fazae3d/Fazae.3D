@@ -124,7 +124,7 @@ export function expenseInstallments(expense: InstallmentExpense): Installment[] 
     ];
   }
   const first = firstDueOf(expense) ?? expense.purchaseDate.slice(0, 10);
-  const each = Math.floor((expense.totalValue / of) * 100) / 100;
+  const each = Math.floor(Math.round(expense.totalValue * 100) / of) / 100;
   // Marcou a parcela N como paga: as anteriores já estavam pagas (a maior parcela marcada manda).
   const markedNumbers = Object.keys(expense.paidInstallments ?? {}).map(Number).filter((n) => n >= 1 && n <= of);
   const lastMarked = markedNumbers.length > 0 ? Math.max(...markedNumbers) : 0;

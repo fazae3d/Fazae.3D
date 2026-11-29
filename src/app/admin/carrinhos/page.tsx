@@ -1,8 +1,10 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { EmptyState } from "@/components/admin/empty-state";
 import { formatPrice } from "@/lib/format";
 import { db } from "@/server/db";
 
 export default async function AdminAbandonedCartsPage() {
+  await requireAdminPage();
   const [carts, optOuts] = await Promise.all([
     db.abandonedCart.findMany({ orderBy: { updatedAt: "desc" }, take: 200 }),
     db.emailOptOut.count(),

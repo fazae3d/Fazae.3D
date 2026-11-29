@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { CashCard } from "@/components/admin/cash-card";
 import { EmptyBlock, ForecastBars, Note, Section, formatDay, monthLabel, shortDay } from "@/components/admin/finance-ui";
@@ -12,6 +13,7 @@ import { loadFinanceData } from "@/server/finance-data";
 const STATEMENT_LIMIT = 150;
 
 export default async function CashPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
+  await requireAdminPage();
   const { mes } = await searchParams;
   const d = await loadFinanceData();
   const { today, cash } = d;

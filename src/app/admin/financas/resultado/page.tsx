@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { Note, ProgressBar, Section, monthLabel } from "@/components/admin/finance-ui";
 import { Badge } from "@/components/admin/finance-ui";
 import { MonthFilter } from "@/components/admin/month-filter";
@@ -32,6 +33,7 @@ function change(current: number, previous: number) {
 type DreLine = { label: string; hint?: string; value: number; previous?: number; sign?: "minus"; strong?: boolean; tone?: boolean; share: boolean };
 
 export default async function ResultPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
+  await requireAdminPage();
   const { mes } = await searchParams;
   const selectedMonth = mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) ? mes : "";
   const d = await loadFinanceData({ products: true });

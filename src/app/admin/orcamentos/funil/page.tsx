@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { EmptyState } from "@/components/admin/empty-state";
 import { PageHeader } from "@/components/admin/page-header";
@@ -44,6 +45,7 @@ function Bar({ label, stage, base, tone }: { label: string; stage: FunnelStage; 
 }
 
 export default async function QuoteFunnelPage({ searchParams }: { searchParams: Promise<{ periodo?: string }> }) {
+  await requireAdminPage();
   const params = await searchParams;
   const period = funnelPeriod(params.periodo);
   const now = new Date();

@@ -85,9 +85,9 @@ export async function deleteConsigneeAction(id: string): Promise<SimpleResult> {
     return { success: false, error: "Acesso restrito ao administrador." };
   }
   return withMutationFallback(async () => {
-    await deleteConsignee(id);
-    revalidateConsigneePaths();
-    return { success: true };
+    const result = await deleteConsignee(id);
+    if (result.success) revalidateConsigneePaths();
+    return result;
   });
 }
 

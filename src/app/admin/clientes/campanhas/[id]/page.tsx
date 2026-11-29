@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { CampaignComposer } from "@/components/admin/campaign-composer";
@@ -10,6 +11,7 @@ export const metadata = { title: "Campanha" };
 export const maxDuration = 60;
 
 export default async function CampaignPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdminPage();
   const { id } = await params;
   const campaign = await withReadFallback(() => getCampaign(id), undefined);
   if (!campaign) notFound();

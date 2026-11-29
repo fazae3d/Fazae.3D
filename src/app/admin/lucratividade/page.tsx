@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { getAllOrders } from "@/server/repositories/order-repository";
 import { getAllProducts } from "@/server/repositories/product-repository";
 import { computeMaterialCost } from "@/server/repositories/product-material-usage-repository";
@@ -7,6 +8,7 @@ import { DEFAULT_PIX_DISCOUNT_PCT } from "@/lib/money";
 import { formatPrice } from "@/lib/format";
 
 export default async function AdminProfitabilityPage() {
+  await requireAdminPage();
   const [products, orders, settings] = await Promise.all([getAllProducts(), getAllOrders(), getSettings().catch(() => null)]);
   const costs = await Promise.all(products.map(async (p) => [p.slug, await computeMaterialCost(p.slug).catch(() => 0)] as const));
   const rows = buildProfitRows(products, new Map(costs), orders, settings?.pixDiscountPct ?? DEFAULT_PIX_DISCOUNT_PCT);

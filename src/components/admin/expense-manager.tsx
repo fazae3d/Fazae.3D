@@ -18,6 +18,7 @@ import {
   paymentMethodLabel,
 } from "@/lib/installments";
 import { cardFirstDue } from "@/lib/card-billing";
+import { storeDayKey } from "@/lib/store-time";
 import { DEFAULT_CATEGORY_ID, categoryNameMap, expenseCategoryLabel, type CategoryLite } from "@/lib/finance-categories";
 import type { Expense, ExpenseCategory } from "@/server/types";
 
@@ -27,7 +28,8 @@ const INPUT = "border border-mist bg-transparent px-3 py-2 text-sm outline-none 
 const LABEL = "label-caps text-[11px] text-graphite";
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  // Dia da loja (UTC-3): depois das 21h o relógio do navegador em UTC já está no dia seguinte e a despesa cairia no mês errado.
+  return storeDayKey(new Date());
 }
 
 function dayLabel(day: string) {

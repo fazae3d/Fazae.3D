@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { EmptyBlock, FilterChip, KpiCard, Note, Section, formatDay, monthLabel } from "@/components/admin/finance-ui";
 import { ExpenseManager } from "@/components/admin/expense-manager";
@@ -25,6 +26,7 @@ type View = (typeof VIEWS)[number]["key"];
 const PAID_LIMIT = 100;
 
 export default async function PayablesPage({ searchParams }: { searchParams: Promise<{ ver?: string; filtro?: string; mes?: string }> }) {
+  await requireAdminPage();
   const params = await searchParams;
   const view: View = VIEWS.some((v) => v.key === params.ver) ? (params.ver as View) : "contas";
   const filter = parsePayableFilter(params.filtro);

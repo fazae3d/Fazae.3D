@@ -3,8 +3,8 @@ export function toCsv(headers: string[], rows: (string | number | null | undefin
   const cell = (value: string | number | null | undefined) => {
     if (value === null || value === undefined) return "";
     const text = typeof value === "number" ? String(value).replace(".", ",") : value;
-    // Evita "injeção de fórmula": texto digitado por clientes que começa com = + - @ viraria fórmula no Excel.
-    const safe = /^[=+\-@]/.test(text) && typeof value === "string" ? `'${text}` : text;
+    // Evita "injeção de fórmula": texto digitado por clientes que começa com = + - @ (ou com tabulação ou retorno de linha) viraria fórmula no Excel.
+    const safe = /^[=+\-@\t\r]/.test(text) && typeof value === "string" ? `'${text}` : text;
     return /[";\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   return "\uFEFF" + [headers, ...rows].map((row) => row.map(cell).join(";")).join("\r\n") + "\r\n";

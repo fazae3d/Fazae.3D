@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { getAllMaterials } from "@/server/repositories/material-repository";
 import { DeleteMaterialButton } from "@/components/admin/delete-material-button";
@@ -5,6 +6,7 @@ import { withReadFallback } from "@/lib/db-fallback";
 import { fallbackMaterials } from "@/server/demo-fallback";
 
 export default async function AdminMaterialsPage() {
+  await requireAdminPage();
   const materials = await withReadFallback(() => getAllMaterials(), fallbackMaterials);
 
   return (

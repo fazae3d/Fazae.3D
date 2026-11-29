@@ -3,15 +3,12 @@ import { getMercadoPagoPayment } from "@/lib/mercadopago";
 import { notifyOrderStatusChange } from "@/lib/order-notifications";
 import { pruneRateLimitBuckets } from "@/server/rate-limit";
 import { getStoreRules } from "@/server/store-rules";
+import { isCronAuthorized } from "@/lib/cron-auth";
 import { storeDayKey } from "@/lib/store-time";
 import { generateDueRecurringExpenses } from "@/server/repositories/recurring-expense-repository";
 import { applyPaymentUpdate, cancelUnpaidOrder, findStaleUnpaidOrders } from "@/server/repositories/order-repository";
 
-function isAuthorized(request: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return process.env.NODE_ENV !== "production";
-  return request.headers.get("authorization") === `Bearer ${secret}`;
-}
+const isAuthorized = (request: NextRequest) => isCronAuthorized(request);
 
 /**
  * Cancela pedidos online que ficaram sem pagamento e devolve o estoque reservado, sem isso, um Pix

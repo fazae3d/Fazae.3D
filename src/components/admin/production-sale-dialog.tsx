@@ -37,7 +37,7 @@ export function ProductionSaleDialog({
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("pix");
-  const [status, setStatus] = useState<OrderStatus>("Pagamento aprovado");
+  const [status, setStatus] = useState<Exclude<OrderStatus, "Cancelado">>("Pagamento aprovado");
   const [material, setMaterial] = useState(product?.materials[0]?.material ?? "");
   const [color, setColor] = useState(product?.materials[0]?.colors[0] ?? "");
   const [quantity, setQuantity] = useState(item.quantity);
@@ -168,7 +168,7 @@ export function ProductionSaleDialog({
           <Select
             id="sale-status"
             value={status}
-            onChange={(v) => setStatus(v as OrderStatus)}
+            onChange={(v) => setStatus(v as Exclude<OrderStatus, "Cancelado">)}
             className={inputClass()}
             options={STATUSES.map((s) => ({ value: s, label: s }))}
           />

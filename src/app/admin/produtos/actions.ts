@@ -71,13 +71,14 @@ function revalidateCatalogPaths(slug: string, categorySlug: string) {
 
 /** Best-effort: uma falha ao salvar o BOM não deve desfazer a gravação do produto em si. */
 async function persistMaterialUsages(slug: string, usages: ProductFormInput["materialUsages"]) {
+  // O mesmo insumo repetido na ficha viola a regra de unicidade e desfazia a gravação inteira: soma as quantidades antes.
+  const merged = new Map<string, number>();
+  for (const usage of usages ?? []) merged.set(usage.rawMaterialId, (merged.get(usage.rawMaterialId) ?? 0) + usage.quantity);
   try {
-    await setUsagesForProduct(
-      slug,
-      (usages ?? []).map((usage) => ({ rawMaterialId: usage.rawMaterialId, quantity: usage.quantity })),
-    );
-  } catch {
-    // Sem banco configurado (fase de fallback) ou erro pontual, ignorado de propósito.
+    await setUsagesForProduct(slug, [...merged].map(([rawMaterialId, quantity]) => ({ rawMaterialId, quantity })));
+  } catch (error) {
+    // Não desfaz o produto (já foi gravado), mas deixa o erro no log em vez de sumir.
+    console.error("[produtos] não foi possível salvar a ficha de insumos", error);
   }
 }
 
@@ -114,6 +115,8 @@ export async function updateProductAction(slug: string, input: ProductFormInput)
   }
 
   const stored = toStoredProduct(parsed.data);
+  // Estoque que a pessoa não mexeu fica como está no banco (pode ter baixado por uma venda enquanto o formulário estava aberto).
+  const stockUntouched = parsed.data.initialStock !== undefined && parsed.data.initialStock === stored.stock;
   // TODO(fase DB): remove o try/catch quando a Fazaê tiver o próprio banco, hoje a escrita real falharia sem Supabase configurado.
   const result = await withMutationFallback(() => updateProduct(slug, {
     name: stored.name,
@@ -122,7 +125,7 @@ export async function updateProductAction(slug: string, input: ProductFormInput)
     // null (e não undefined) para limpar o campo: o Prisma ignora undefined e o valor antigo ficava.
     price: clearable(stored.price),
     compareAtPrice: clearable(stored.compareAtPrice),
-    stock: stored.stock,
+    ...(stockUntouched ? {} : { stock: stored.stock }),
     materials: stored.materials,
     scaleOptions: stored.scaleOptions,
     weightGrams: clearable(stored.weightGrams),

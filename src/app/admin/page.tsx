@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { getAllCategories, getAllProducts } from "@/lib/demo-data";
@@ -103,6 +104,7 @@ function Panel({ title, children, footer }: { title: string; children: ReactNode
 }
 
 export default async function AdminDashboardPage() {
+  await requireAdminPage();
   const [settings, customersWithMetrics, storeRules] = await Promise.all([
     withReadFallback(() => getSettings(), null),
     withReadFallback(() => getCustomersWithMetrics(), []),

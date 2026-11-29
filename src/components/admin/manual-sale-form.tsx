@@ -34,14 +34,16 @@ export const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
   { value: "boleto", label: "Boleto" },
 ];
 
-export const STATUSES: OrderStatus[] = [
+/** Uma venda nova não nasce cancelada: cancelar é feito depois, em Pedidos. */
+export type SaleStatus = Exclude<OrderStatus, "Cancelado">;
+
+export const STATUSES: SaleStatus[] = [
   "Pedido recebido",
   "Pagamento aprovado",
   "Em preparação",
   "Enviado",
   "Em trânsito",
   "Entregue",
-  "Cancelado",
 ];
 
 function labelClass() {
@@ -91,12 +93,12 @@ export function ManualSaleForm({
   const [customerSource, setCustomerSource] = useState("");
   const [phoneSkipped, setPhoneSkipped] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("pix");
-  const [status, setStatus] = useState<OrderStatus>("Entregue");
+  const [status, setStatus] = useState<SaleStatus>("Entregue");
   // "Produção pendente": quem não mexeu na caixa recebe a sugestão automática (produto avulso e pedido ainda não entregue = precisa produzir).
   const [productionChoice, setProductionChoice] = useState<boolean | null>(null);
   const [items, setItems] = useState<SaleItem[]>([emptyItem(products)]);
   const hasCustomItem = items.some((item) => item.manual);
-  const suggestProduction = hasCustomItem && status !== "Entregue" && status !== "Cancelado";
+  const suggestProduction = hasCustomItem && status !== "Entregue";
   const productionPending = productionChoice ?? suggestProduction;
   // Taxa do marketplace: sugerida pelas Configurações, mas pode ser ajustada (a real muda por anúncio).
   const [feeOverride, setFeeOverride] = useState<string | null>(null);
@@ -359,7 +361,7 @@ export function ManualSaleForm({
           <Select
             id="status"
             value={status}
-            onChange={(v) => setStatus(v as OrderStatus)}
+            onChange={(v) => setStatus(v as SaleStatus)}
             className={inputClass()}
             options={STATUSES.map((s) => ({ value: s, label: s }))}
           />

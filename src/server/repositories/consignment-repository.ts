@@ -108,12 +108,17 @@ export async function createConsignee(input: ConsigneeInput): Promise<Consignee>
 export async function updateConsignee(id: string, input: Partial<ConsigneeInput>): Promise<Consignee | null> {
   const existing = await db.consignee.findUnique({ where: { id } });
   if (!existing) return null;
-  const updated = await db.consignee.update({ where: { id }, data: input });
+  // E-mail vazio apaga o antigo (o Prisma ignora undefined).
+  const updated = await db.consignee.update({ where: { id }, data: { ...input, email: input.email || null } });
   return toConsignee(updated);
 }
 
-export async function deleteConsignee(id: string): Promise<void> {
+export async function deleteConsignee(id: string): Promise<{ success: true } | { success: false; error: string }> {
+  // Os itens saem junto com o lojista (exclusão em cascata): se ainda há peças com ele, elas sumiriam sem voltar ao estoque do produto.
+  const open = await db.consignmentItem.aggregate({ where: { consigneeId: id }, _sum: { quantity: true } });
+  if ((open._sum.quantity ?? 0) > 0) return { success: false, error: "Este lojista ainda tem peças em consignação. Registre a devolução ou a venda delas antes de excluir." };
   await db.consignee.delete({ where: { id } });
+  return { success: true };
 }
 
 export async function getConsignmentItem(

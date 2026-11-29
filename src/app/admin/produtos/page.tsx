@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { EmptyState } from "@/components/admin/empty-state";
 import Link from "next/link";
 import { getAllCategories, getAllProducts } from "@/lib/demo-data";
@@ -36,6 +37,7 @@ export default async function AdminProductsPage({
 }: {
   searchParams: Promise<{ q?: string; category?: string; status?: string; sort?: string }>;
 }) {
+  await requireAdminPage();
   const params = await searchParams;
   const query = params.q?.trim() ?? "";
   const categoryFilter = params.category ?? "";

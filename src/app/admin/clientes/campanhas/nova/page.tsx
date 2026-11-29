@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { auth } from "@/auth";
 import { CampaignComposer } from "@/components/admin/campaign-composer";
 import { PageHeader } from "@/components/admin/page-header";
@@ -8,6 +9,7 @@ export const metadata = { title: "Nova campanha" };
 export const maxDuration = 60;
 
 export default async function NewCampaignPage() {
+  await requireAdminPage();
   const [recipients, session] = await Promise.all([withReadFallback(() => getActiveRecipients(), []), auth()]);
   return (
     <div>

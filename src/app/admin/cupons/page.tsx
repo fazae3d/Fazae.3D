@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { EmptyState } from "@/components/admin/empty-state";
 import Link from "next/link";
 import { getAllCoupons } from "@/server/repositories/coupon-repository";
@@ -20,6 +21,7 @@ function formatValue(type: CouponType, value: number) {
 }
 
 export default async function AdminCouponsPage() {
+  await requireAdminPage();
   const coupons = await withReadFallback(() => getAllCoupons(), fallbackCoupons);
 
   return (

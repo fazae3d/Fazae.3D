@@ -330,7 +330,8 @@ export async function convertQuoteToOrderAction(id: string, paymentMethod: Order
       createdAt: new Date().toISOString(),
       channel: "whatsapp",
       customerName: quote.customerName,
-      customerPhone: quote.customerPhone,
+      // Telefone no formato padrão (como nas vendas manuais): a ficha do cliente e a lista de clientes acham o pedido por ele.
+      customerPhone: quote.customerPhone ? (normalizePhone(quote.customerPhone) ?? quote.customerPhone) : undefined,
       userEmail: quote.customerEmail,
       items,
       subtotal: quote.subtotal,

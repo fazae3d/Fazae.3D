@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { notFound } from "next/navigation";
 import { getRawMaterial } from "@/server/repositories/raw-material-repository";
 import { RawMaterialForm } from "@/components/admin/raw-material-form";
@@ -6,6 +7,7 @@ import { withReadFallback } from "@/lib/db-fallback";
 import { fallbackRawMaterials } from "@/server/demo-fallback";
 
 export default async function EditRawMaterialPage({ params }: PageProps<"/admin/insumos/[id]">) {
+  await requireAdminPage();
   const { id } = await params;
   const rawMaterial = await withReadFallback(
     () => getRawMaterial(id),

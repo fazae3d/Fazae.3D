@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { PageHeader, StatusBadge } from "@/components/admin/page-header";
 import { getCustomersWithMetrics, getUnidentifiedOrders, type CustomerWithMetrics } from "@/server/repositories/customer-repository";
@@ -21,6 +22,7 @@ export default async function AdminCustomersPage({
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
+  await requireAdminPage();
   const params = await searchParams;
   const query = params.q?.trim().toLowerCase() ?? "";
 

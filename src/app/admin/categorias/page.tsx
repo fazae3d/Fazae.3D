@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { getAllCategories } from "@/lib/demo-data";
 import { DeleteCategoryButton } from "@/components/admin/delete-category-button";
@@ -5,6 +6,7 @@ import { withReadFallback } from "@/lib/db-fallback";
 import { fallbackCategories } from "@/server/demo-fallback";
 
 export default async function AdminCategoriesPage() {
+  await requireAdminPage();
   const categories = await withReadFallback(() => getAllCategories(), fallbackCategories);
 
   return (

@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatPrice } from "@/lib/format";
+import { storeDayKey } from "@/lib/store-time";
 import { registerVisitAction } from "@/app/admin/consignacao/actions";
 import type { ConsignmentVisit } from "@/server/types";
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  // Dia da loja (UTC-3), não o do relógio em UTC.
+  return storeDayKey(new Date());
 }
 
 function formatDate(iso: string) {

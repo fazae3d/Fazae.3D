@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { EmptyState } from "@/components/admin/empty-state";
 import Link from "next/link";
 import { getAllProducts } from "@/lib/demo-data";
@@ -36,6 +37,7 @@ export default async function AdminStockPage({
 }: {
   searchParams: Promise<{ q?: string; sort?: string }>;
 }) {
+  await requireAdminPage();
   const params = await searchParams;
   const query = params.q?.trim() ?? "";
   const sort: SortKey = params.sort === "stock-desc" || params.sort === "name" ? params.sort : "stock-asc";

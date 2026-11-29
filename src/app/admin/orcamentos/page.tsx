@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { PageHeader, StatusBadge } from "@/components/admin/page-header";
 import { QuoteFollowUpButton } from "@/components/admin/quote-follow-up-button";
@@ -32,6 +33,7 @@ function href(params: { status?: string; q?: string }) {
 }
 
 export default async function QuotesPage({ searchParams }: PageProps<"/admin/orcamentos">) {
+  await requireAdminPage();
   const params = await searchParams;
   const statusFilter = typeof params.status === "string" ? params.status : "";
   const query = typeof params.q === "string" ? params.q.trim().toLowerCase() : "";

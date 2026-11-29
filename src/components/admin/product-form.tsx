@@ -78,6 +78,7 @@ export function ProductForm({
           price: product.price ?? "",
           compareAtPrice: product.compareAtPrice ?? "",
           stock: product.stock,
+          initialStock: product.stock,
           materials: product.materials,
           scaleOptions: product.scaleOptions,
           weightGrams: product.weightGrams ?? "",

@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { EmptyState } from "@/components/admin/empty-state";
 import { PageHeader, StatusBadge, type BadgeTone } from "@/components/admin/page-header";
@@ -16,6 +17,7 @@ const STATUS: Record<string, { label: string; tone: BadgeTone }> = {
 };
 
 export default async function CampaignsPage() {
+  await requireAdminPage();
   const [campaigns, recipients] = await Promise.all([
     withReadFallback(() => getAllCampaigns(), []),
     withReadFallback(() => getActiveRecipients(), []),

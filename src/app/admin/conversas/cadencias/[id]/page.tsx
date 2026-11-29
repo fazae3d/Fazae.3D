@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader, StatusBadge, type BadgeTone } from "@/components/admin/page-header";
@@ -25,6 +26,7 @@ function when(iso: string | null) {
 }
 
 export default async function CadenciaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tipo?: string }> }) {
+  await requireAdminPage();
   const { id } = await params;
   const { tipo } = await searchParams;
   const config = await withReadFallback(() => getWaConfig(), DEFAULT_WA_CONFIG);

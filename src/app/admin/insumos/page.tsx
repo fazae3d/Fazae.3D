@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { getAllRawMaterials } from "@/server/repositories/raw-material-repository";
 import { DeleteRawMaterialButton } from "@/components/admin/delete-raw-material-button";
@@ -7,6 +8,7 @@ import { fallbackRawMaterials } from "@/server/demo-fallback";
 import { formatPrice } from "@/lib/format";
 
 export default async function AdminRawMaterialsPage() {
+  await requireAdminPage();
   const rawMaterials = await withReadFallback(() => getAllRawMaterials(), fallbackRawMaterials);
 
   return (

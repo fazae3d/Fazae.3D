@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import Link from "next/link";
 import { Badge, EmptyBlock, KpiCard, Note, Section, formatDay } from "@/components/admin/finance-ui";
 import { OpenInConversas } from "@/components/admin/open-in-conversas";
@@ -13,6 +14,7 @@ import { getAllConsigneesWithSummary } from "@/server/repositories/consignment-r
 import { getAllQuotes } from "@/server/repositories/quote-repository";
 
 export default async function ReceivablesPage() {
+  await requireAdminPage();
   const d = await loadFinanceData();
   const { today, finance } = d;
   const [quotes, consignees] = await Promise.all([withReadFallback(() => getAllQuotes(), []), withReadFallback(() => getAllConsigneesWithSummary(), [])]);

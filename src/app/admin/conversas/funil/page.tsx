@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { PageHeader } from "@/components/admin/page-header";
 import { WhatsAppFunnelBoard } from "@/components/admin/whatsapp-funnel-board";
 import { withReadFallback } from "@/lib/db-fallback";
@@ -6,6 +7,7 @@ import { listConversations, type WaConversationView } from "@/server/repositorie
 export const dynamic = "force-dynamic";
 
 export default async function FunilPage() {
+  await requireAdminPage();
   const conversations = await withReadFallback(() => listConversations({}), [] as WaConversationView[]);
   return (
     <div>

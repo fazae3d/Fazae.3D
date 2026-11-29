@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { getAllOrders } from "@/server/repositories/order-repository";
 import { getAllProductionItems } from "@/server/repositories/production-item-repository";
 import { getAllProducts } from "@/server/repositories/product-repository";
@@ -7,9 +8,11 @@ import { getStoreRules } from "@/server/store-rules";
 import { STAGE_NOTICES } from "@/lib/stage-notices";
 import { fallbackOrders, fallbackProducts } from "@/server/demo-fallback";
 import { ProductionBoard, type ProductionCard } from "@/components/admin/production-board";
+import { MobileCollapse } from "@/components/admin/mobile-collapse";
 import { ProductionItemForm } from "@/components/admin/production-item-form";
 
 export default async function AdminProductionPage() {
+  await requireAdminPage();
   const [orders, productionItems, products] = await Promise.all([
     withReadFallback(() => getAllOrders(), fallbackOrders),
     withReadFallback(() => getAllProductionItems(), []),
@@ -22,6 +25,8 @@ export default async function AdminProductionPage() {
     .map((order) => ({ kind: "order", id: order.id, order }));
   const itemCards: ProductionCard[] = productionItems.map((item) => ({ kind: "item", id: item.id, item }));
   const cards = [...orderCards, ...itemCards];
+  // Só o que ainda está andando: na fila ou em produção (finalizados e entregues não contam).
+  const active = cards.filter((c) => (c.kind === "order" ? c.order.productionStage === "inicio" || c.order.productionStage === "em_producao" : c.item.stage !== "finalizado")).length;
 
   // Avisos de etapa que já saíram, como "pedido:evento" (cada aviso sai uma vez por pedido e etapa).
   const noticed = await withReadFallback(
@@ -35,11 +40,15 @@ export default async function AdminProductionPage() {
       <div className="mb-8">
         <h1 className="font-display text-2xl sm:text-3xl">Produção</h1>
         <p className="mt-1 text-sm text-graphite">
-          {cards.length} pedido(s)/item(ns) em produção ou aguardando início
+          {active} pedido(s)/item(ns) em produção ou aguardando início
         </p>
       </div>
 
-      <ProductionItemForm products={products.map((p) => ({ slug: p.slug, name: p.name }))} />
+      <div className="mb-6">
+        <MobileCollapse title="Registrar item de produção (peça sem pedido)">
+          <ProductionItemForm products={products.map((p) => ({ slug: p.slug, name: p.name }))} />
+        </MobileCollapse>
+      </div>
 
       <ProductionBoard
         cards={cards}

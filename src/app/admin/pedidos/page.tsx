@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-guard";
 import { OpenInConversas } from "@/components/admin/open-in-conversas";
 import { itemSpecs } from "@/lib/order-item";
 import { EmptyState } from "@/components/admin/empty-state";
@@ -94,6 +95,7 @@ function buildQueryString(params: Record<string, string>) {
 }
 
 export default async function AdminOrdersPage({ searchParams }: PageProps<"/admin/pedidos">) {
+  await requireAdminPage();
   const params = await searchParams;
   const statusFilter = typeof params.status === "string" ? params.status : "";
   const query = typeof params.q === "string" ? params.q.trim() : "";
@@ -159,22 +161,22 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
             className="w-full border border-mist px-3 py-2.5 text-base outline-none focus:border-petrol sm:text-sm"
           />
         </div>
-        <div>
+        <div className="min-w-[140px] flex-1 sm:flex-none">
           <label className="label-caps mb-1 block text-[10px] text-graphite">De</label>
           <input
             type="date"
             name="from"
             defaultValue={from}
-            className="border border-mist px-3 py-2.5 text-base outline-none focus:border-petrol sm:text-sm"
+            className="w-full border border-mist px-3 py-2.5 text-base outline-none focus:border-petrol sm:text-sm"
           />
         </div>
-        <div>
+        <div className="min-w-[140px] flex-1 sm:flex-none">
           <label className="label-caps mb-1 block text-[10px] text-graphite">Até</label>
           <input
             type="date"
             name="to"
             defaultValue={to}
-            className="border border-mist px-3 py-2.5 text-base outline-none focus:border-petrol sm:text-sm"
+            className="w-full border border-mist px-3 py-2.5 text-base outline-none focus:border-petrol sm:text-sm"
           />
         </div>
         <input type="hidden" name="status" value={statusFilter} />
@@ -194,10 +196,10 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
         )}
       </form>
 
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <Link
           href={`/admin/pedidos${buildQueryString({ ...baseParams, status: "" })}`}
-          className={`label-caps border px-3.5 py-2 text-[11px] transition-colors ${
+          className={`label-caps shrink-0 whitespace-nowrap border px-3.5 py-2.5 text-[11px] transition-colors ${
             !statusFilter ? "border-ink bg-ink text-paper" : "border-mist text-graphite hover:border-ink"
           }`}
         >
@@ -205,7 +207,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
         </Link>
         <Link
           href={`/admin/pedidos${buildQueryString({ ...baseParams, status: TO_SHIP })}`}
-          className={`label-caps border px-3.5 py-2 text-[11px] transition-colors ${
+          className={`label-caps shrink-0 whitespace-nowrap border px-3.5 py-2.5 text-[11px] transition-colors ${
             statusFilter === TO_SHIP ? "border-petrol bg-petrol text-ink" : "border-petrol/60 text-petrol hover:border-petrol"
           }`}
         >
@@ -213,7 +215,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
         </Link>
         <Link
           href={`/admin/pedidos${buildQueryString({ ...baseParams, status: TO_RECEIVE })}`}
-          className={`label-caps border px-3.5 py-2 text-[11px] transition-colors ${
+          className={`label-caps shrink-0 whitespace-nowrap border px-3.5 py-2.5 text-[11px] transition-colors ${
             statusFilter === TO_RECEIVE ? "border-petrol bg-petrol text-ink" : "border-petrol/60 text-petrol hover:border-petrol"
           }`}
         >
@@ -223,7 +225,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
           <Link
             key={status}
             href={`/admin/pedidos${buildQueryString({ ...baseParams, status })}`}
-            className={`label-caps border px-3.5 py-2 text-[11px] transition-colors ${
+            className={`label-caps shrink-0 whitespace-nowrap border px-3.5 py-2.5 text-[11px] transition-colors ${
               statusFilter === status ? "border-ink bg-ink text-paper" : "border-mist text-graphite hover:border-ink"
             }`}
           >

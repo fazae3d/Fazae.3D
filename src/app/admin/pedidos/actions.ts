@@ -21,6 +21,7 @@ import { getProduct } from "@/server/repositories/product-repository";
 import { withMutationFallback } from "@/lib/db-fallback";
 import { notifyOrderStatusChange } from "@/lib/order-notifications";
 import { logAdminAction } from "@/server/audit";
+import { autoStageNotice } from "@/server/production-notices";
 
 const VALID_STATUSES: OrderStatus[] = [
   "Pedido recebido",
@@ -52,9 +53,16 @@ export async function updateOrderStatusAction(
   const result = await withMutationFallback(() => updateOrderStatus(id, status, tracking.trim()));
   if (result.success) {
     revalidatePath("/admin/pedidos");
+    revalidatePath("/admin/producao");
     revalidatePath("/conta/pedidos");
     revalidatePath("/rastreamento");
     await notifyOrderStatusChange(result.order, result.previousStatus);
+    // O status novo também moveu o pedido na Produção (Pedidos e Produção andam juntos). Só o início da produção avisa o cliente sozinho
+    // (se a regra estiver ligada): pedido que já foi enviado ou voltou para a fila não deve disparar aviso de etapa.
+    if (result.stageChanged) {
+      await logAdminAction("pedido.producao", "Order", id, { etapa: result.stageChanged, origem: "status do pedido" });
+      if (result.stageChanged === "em_producao") await autoStageNotice(id, "em_producao");
+    }
     if (result.previousStatus !== status) {
       await logAdminAction("pedido.status", "Order", id, { de: result.previousStatus, para: status, rastreio: tracking || undefined });
     }
