@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { Order, ProductionItem } from "@/server/types";
 import type { ProductionStage } from "@/generated/prisma/client";
 import { formatPrice } from "@/lib/format";
+import { itemSpecs, itemSpecsInline } from "@/lib/order-item";
 import {
   updateProductionAction,
   sendProductionNoticeAction,
@@ -46,7 +47,13 @@ function formatDate(iso: string) {
 }
 
 function itemsSummary(order: Order) {
-  return order.items.map((item) => `${item.name} x${item.quantity}`).join(", ");
+  // "Suporte Cadeira x1 (PETG, Roxo), Suporte Cadeira x1 (PETG, Rosa)": o que muda de um item para outro (material, cor, escala) aparece.
+  return order.items
+    .map((item) => {
+      const specs = itemSpecsInline(item);
+      return `${item.name} x${item.quantity}${specs ? ` (${specs})` : ""}`;
+    })
+    .join(", ");
 }
 
 function deadlineClass(deadline: string | undefined) {
@@ -469,9 +476,19 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
       return (
         <div className="flex flex-col gap-2">
           <p className="text-ink">{order.customerName ?? order.userEmail ?? "Não identificado"}</p>
-          <p className="text-graphite" title={itemsSummary(order)}>
-            {itemsSummary(order)}
-          </p>
+          <ul className="flex flex-col gap-1.5">
+            {order.items.map((item, index) => {
+              const specs = itemSpecs(item, { category: false });
+              return (
+                <li key={`${item.productSlug}-${index}`}>
+                  <span className="text-ink">
+                    {item.name} <span className="text-graphite">x{item.quantity}</span>
+                  </span>
+                  {specs ? <span className="block text-graphite">{specs}</span> : null}
+                </li>
+              );
+            })}
+          </ul>
           <p className={cardColumn(card) === "finalizado" ? "text-graphite" : deadlineClass(order.productionDeadline)}>
             {order.productionDeadline ? formatDate(order.productionDeadline) : "Sem prazo"}
           </p>
@@ -487,6 +504,7 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
       <div className="flex flex-col gap-2">
         <p className="text-ink">{item.description}</p>
         <p className="label-caps text-[10px] text-graphite">Interno · Qtd {item.quantity}</p>
+        {item.notes ? <p className="text-graphite">{item.notes}</p> : null}
         <p className={cardColumn(card) === "finalizado" ? "text-graphite" : deadlineClass(item.deadline)}>{item.deadline ? formatDate(item.deadline) : "Sem prazo"}</p>
       </div>
     );
