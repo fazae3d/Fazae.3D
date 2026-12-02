@@ -21,6 +21,7 @@ import { stageNoticeFor } from "@/lib/stage-notices";
 import { addBusinessDays, deadlineStatus } from "@/lib/business-days";
 import { ProductionSaleDialog, type SaleProduct } from "@/components/admin/production-sale-dialog";
 import { ReadyPhotoDialog } from "@/components/admin/ready-photo-dialog";
+import { PhotoViewer } from "@/components/admin/photo-viewer";
 
 export type ProductionCard =
   | { kind: "order"; id: string; order: Order }
@@ -262,6 +263,8 @@ export function ProductionBoard({
     setPhotos(readyPhotos);
   }
   const [photoOrderId, setPhotoOrderId] = useState<string | null>(null);
+  // Pedido cuja foto está ampliada na tela (clique na miniatura).
+  const [viewingPhotoId, setViewingPhotoId] = useState<string | null>(null);
 
   /**
    * Situação do prazo de pedidos que ainda estão na fila ou em produção. Sem prazo cadastrado, usa o prazo padrão contado do dia do pedido.
@@ -393,7 +396,16 @@ export function ProductionBoard({
     return (
       <div className="flex flex-col gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
         {photo ? (
-          <button type="button" onClick={open} className="self-start" title="Ver a foto do produto pronto">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setViewingPhotoId(order.id);
+            }}
+            className="self-start cursor-zoom-in"
+            title="Clique para ampliar"
+            aria-label="Ampliar a foto do produto pronto"
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={photo} alt="Foto do produto pronto" className="h-16 w-16 rounded border border-mist object-cover" />
           </button>
@@ -594,6 +606,15 @@ export function ProductionBoard({
           }}
         />
       )}
+
+      {viewingPhotoId && photos[viewingPhotoId] ? (
+        <PhotoViewer
+          src={photos[viewingPhotoId]}
+          alt="Foto do produto pronto"
+          downloadHref={`/api/admin/foto-pronto/${encodeURIComponent(viewingPhotoId)}`}
+          onClose={() => setViewingPhotoId(null)}
+        />
+      ) : null}
 
       {photoCard && photoCard.kind === "order" && (
         <ReadyPhotoDialog
