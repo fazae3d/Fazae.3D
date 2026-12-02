@@ -275,6 +275,8 @@ model Order {
   paymentDueDate     DateTime?
   /** Quando a pesquisa de avaliação foi marcada como enviada por fora do sistema (WhatsApp pelo celular, por exemplo). Vazio = não marcada. */
   reviewSentAt       DateTime?
+  /** Foto do produto pronto (anexada ao mover para Finalizado), caminho no bucket whatsapp-media ("out/<uuid>.jpg"). Vazio = sem foto. */
+  readyPhotoPath     String?
   reviews            Review[]
   payments           OrderPayment[]
 

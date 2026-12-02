@@ -260,26 +260,29 @@ export async function sendConversationText(
 
 export type SendOrigin = "manual" | "cadencia" | "campanha" | "pedido" | "automatica";
 
-/** Envia um arquivo (ex.: o PDF do orçamento) pela conversa e registra. */
+/** Envia um arquivo (ex.: o PDF do orçamento) pela conversa e registra. `ref` (aviso de pedido) impede mandar o mesmo aviso duas vezes. */
 export async function sendConversationMedia(
   conversationId: string,
   media: { url: string; kind: MediaKind; caption?: string; fileName?: string; /** Caminho do arquivo no nosso armazenamento (para o painel mostrar a mensagem sem depender do endereço temporário). */ stored?: string },
+  options: { origin?: SendOrigin; ref?: string } = {},
 ): Promise<SendTextResult> {
   const conversation = await db.waConversation.findUnique({ where: { id: conversationId } });
   if (!conversation) return { success: false, error: "Conversa não encontrada." };
   if (conversation.optedOut) return { success: false, error: "Esse contato pediu para não receber mensagens. Se foi engano, reative nas opções do contato." };
+  if (options.ref && (await db.waMessage.findUnique({ where: { ref: options.ref }, select: { id: true } }))) return { success: false, error: "Esse aviso já foi enviado." };
+  const origin = options.origin ?? "manual";
   const result = await getWhatsAppProvider().sendMedia(conversation.phone, media);
   const now = new Date();
   const body = media.caption ?? "";
   const savedUrl = media.stored ? `${STORED_MEDIA_PREFIX}${media.stored}` : media.url;
   if (!result.ok) {
-    await db.waMessage.create({ data: { conversationId, direction: "out", body, mediaType: media.kind, mediaUrl: savedUrl, status: "failed", origin: "manual", error: result.error, createdAt: now } });
+    await db.waMessage.create({ data: { conversationId, direction: "out", body, mediaType: media.kind, mediaUrl: savedUrl, status: "failed", origin, error: result.error, createdAt: now } });
     return { success: false, error: result.error };
   }
   const message = await db.waMessage.upsert({
     where: { providerId: result.providerId },
-    create: { conversationId, direction: "out", body, mediaType: media.kind, mediaUrl: savedUrl, providerId: result.providerId, status: "sent", origin: "manual", createdAt: now },
-    update: { mediaType: media.kind, mediaUrl: savedUrl },
+    create: { conversationId, direction: "out", body, mediaType: media.kind, mediaUrl: savedUrl, providerId: result.providerId, status: "sent", origin, createdAt: now, ref: options.ref },
+    update: { mediaType: media.kind, mediaUrl: savedUrl, ...(options.ref ? { origin, ref: options.ref } : {}) },
   });
   await db.waConversation.update({
     where: { id: conversationId },

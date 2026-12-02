@@ -20,6 +20,7 @@ import { Select } from "@/components/select";
 import { stageNoticeFor } from "@/lib/stage-notices";
 import { addBusinessDays, deadlineStatus } from "@/lib/business-days";
 import { ProductionSaleDialog, type SaleProduct } from "@/components/admin/production-sale-dialog";
+import { ReadyPhotoDialog } from "@/components/admin/ready-photo-dialog";
 
 export type ProductionCard =
   | { kind: "order"; id: string; order: Order }
@@ -215,7 +216,23 @@ function ItemEditForm({
   );
 }
 
-export function ProductionBoard({ cards: initialCards, products, noticeSent, deadlineRules }: { cards: ProductionCard[]; products: SaleProduct[]; noticeSent: string[]; deadlineRules: { days: number; alertDays: number } }) {
+export function ProductionBoard({
+  cards: initialCards,
+  products,
+  noticeSent,
+  deadlineRules,
+  readyPhotos = {},
+  readyTemplate = "",
+}: {
+  cards: ProductionCard[];
+  products: SaleProduct[];
+  noticeSent: string[];
+  deadlineRules: { days: number; alertDays: number };
+  /** Pedido -> endereço temporário da foto do produto pronto. */
+  readyPhotos?: Record<string, string>;
+  /** Texto atual da mensagem "Pedido pronto" (Conversas, Ajustes), para a prévia no pop-up da foto. */
+  readyTemplate?: string;
+}) {
   const router = useRouter();
   const [cards, setCards] = useState(initialCards);
   const [seenCards, setSeenCards] = useState(initialCards);
@@ -237,6 +254,14 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
     setSeenNotice(noticeSent);
     setNoticed(noticeSent);
   }
+  // Foto do produto pronto: as que vieram do servidor mais as anexadas agora, e o pedido com o pop-up aberto.
+  const [photos, setPhotos] = useState<Record<string, string>>(readyPhotos);
+  const [seenPhotos, setSeenPhotos] = useState(readyPhotos);
+  if (seenPhotos !== readyPhotos) {
+    setSeenPhotos(readyPhotos);
+    setPhotos(readyPhotos);
+  }
+  const [photoOrderId, setPhotoOrderId] = useState<string | null>(null);
 
   /**
    * Situação do prazo de pedidos que ainda estão na fila ou em produção. Sem prazo cadastrado, usa o prazo padrão contado do dia do pedido.
@@ -323,6 +348,7 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
   /** Botão "Avisar cliente": só para pedido que está em produção; depois de enviado vira "Cliente avisado". */
   function renderNotice(card: ProductionCard) {
     if (card.kind !== "order") return null;
+    if (card.order.productionStage === "finalizado") return renderReadyPhoto(card.order);
     const notice = stageNoticeFor(card.order.productionStage);
     if (!notice) return null;
     const id = card.order.id;
@@ -352,6 +378,41 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
     );
   }
 
+  /**
+   * Pedido finalizado: foto do produto pronto. Sem foto, botão para anexar; com foto, miniatura e botão para mandar ao cliente (abre o
+   * pop-up com a prévia da mensagem). O envio é sempre por clique, nunca sozinho.
+   */
+  function renderReadyPhoto(order: Order) {
+    const photo = photos[order.id];
+    const sent = noticed.includes(`${order.id}:pronto`);
+    const open = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setError(null);
+      setPhotoOrderId(order.id);
+    };
+    return (
+      <div className="flex flex-col gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
+        {photo ? (
+          <button type="button" onClick={open} className="self-start" title="Ver a foto do produto pronto">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photo} alt="Foto do produto pronto" className="h-16 w-16 rounded border border-mist object-cover" />
+          </button>
+        ) : null}
+        {sent ? (
+          <span className="label-caps text-[10px] text-petrol">Cliente avisado: produto pronto</span>
+        ) : (
+          <button
+            type="button"
+            onClick={open}
+            className="label-caps self-start rounded border border-petrol px-2 py-1 text-[10px] text-petrol transition-colors hover:bg-petrol hover:text-[#111]"
+          >
+            {photo ? "Enviar produto pronto" : "Anexar foto do produto pronto"}
+          </button>
+        )}
+      </div>
+    );
+  }
+
   const applyLocalStage = (id: string, stage: ProductionStage) => {
     setCards((prev) =>
       prev.map((card) => {
@@ -378,6 +439,8 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
       setError(result.error);
       return;
     }
+    // Acabou de ir para Finalizado: pede a foto do produto pronto (dá para pular e anexar depois pelo botão do cartão).
+    if (data.stage === "finalizado" && previousStage !== "finalizado") setPhotoOrderId(orderId);
     // A etapa nova pode ter mudado o status do pedido: atualiza a tela com o que o servidor guardou.
     if (data.stage) router.refresh();
   };
@@ -511,6 +574,7 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
   }
 
   const sellingCard = cards.find((c) => c.kind === "item" && c.id === sellingId);
+  const photoCard = cards.find((c) => c.kind === "order" && c.id === photoOrderId);
   // Pedido entregue já terminou o caminho: sai das colunas para elas mostrarem só o que ainda está andando (botão abaixo traz de volta).
   const isDelivered = (card: ProductionCard) => card.kind === "order" && card.order.status === "Entregue";
   const deliveredCount = cards.filter(isDelivered).length;
@@ -527,6 +591,22 @@ export function ProductionBoard({ cards: initialCards, products, noticeSent, dea
             setSellingId(null);
             setEditingId(null);
             router.refresh();
+          }}
+        />
+      )}
+
+      {photoCard && photoCard.kind === "order" && (
+        <ReadyPhotoDialog
+          key={photoCard.id}
+          order={photoCard.order}
+          photoUrl={photos[photoCard.id]}
+          template={readyTemplate}
+          alreadySent={noticed.includes(`${photoCard.id}:pronto`)}
+          onClose={() => setPhotoOrderId(null)}
+          onSaved={(url) => setPhotos((prev) => ({ ...prev, [photoCard.id]: url }))}
+          onSent={() => {
+            setNoticed((prev) => [...prev, `${photoCard.id}:pronto`]);
+            setPhotoOrderId(null);
           }}
         />
       )}

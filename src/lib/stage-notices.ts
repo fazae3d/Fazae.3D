@@ -18,7 +18,7 @@ export type StageNotice = {
 export const STAGE_NOTICES: StageNotice[] = [
   { stage: "inicio", event: "inicio", label: "Pedido na fila de produção (Início)", button: "Avisar: pedido na fila", autoRule: "queueNoticeAuto" },
   { stage: "em_producao", event: "producao", label: "Produção iniciada (Em produção)", button: "Avisar: produção iniciada", autoRule: "productionNoticeAuto" },
-  { stage: "finalizado", event: "pronto", label: "Pedido pronto (Finalizado)", button: "Avisar: pedido pronto", autoRule: "readyNoticeAuto" },
+  { stage: "finalizado", event: "pronto", label: "Pedido pronto (Finalizado). Vai como legenda da foto do produto pronto", button: "Avisar: pedido pronto", autoRule: "readyNoticeAuto" },
 ];
 
 export function stageNoticeFor(stage: string | undefined | null): StageNotice | undefined {

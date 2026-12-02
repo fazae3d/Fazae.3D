@@ -105,6 +105,17 @@ export async function signedMediaUrl(path: string, seconds = 120, downloadAs?: s
   return error ? null : data.signedUrl;
 }
 
+/** Vários endereços temporários de uma vez (uma chamada só ao armazenamento). Devolve caminho -> endereço; os que falharem ficam de fora. */
+export async function signedMediaUrls(paths: string[], seconds = 3600): Promise<Record<string, string>> {
+  const store = storage();
+  if (!store || paths.length === 0) return {};
+  const { data, error } = await store.from(WHATSAPP_MEDIA_BUCKET).createSignedUrls(paths, seconds);
+  if (error || !data) return {};
+  const out: Record<string, string> = {};
+  for (const row of data) if (row.path && row.signedUrl && !row.error) out[row.path] = row.signedUrl;
+  return out;
+}
+
 /** Arquivos que o painel envia ficam em "out/". O nome é sempre gerado aqui (uuid + extensão), nunca o do arquivo original. */
 export const OUTGOING_PATH = /^out\/[0-9a-f-]{36}\.[a-z0-9]{1,8}$/;
 export const MAX_OUTGOING_BYTES = MAX_BYTES;

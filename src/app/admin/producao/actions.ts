@@ -7,6 +7,7 @@ import {
   addOrder,
   findOrderById,
   generateOrderId,
+  setOrderReadyPhoto,
   setOrderReviewSent,
   updateOrderProduction,
   type UpdateOrderResult,
@@ -25,7 +26,8 @@ import type { ProductionStage } from "@/generated/prisma/client";
 import type { Order, OrderItem, ProductionItem } from "@/server/types";
 import { withMutationFallback } from "@/lib/db-fallback";
 import { logAdminAction } from "@/server/audit";
-import { sendProductionNotice, sendReviewRequest } from "@/server/whatsapp/automation";
+import { sendProductionNotice, sendReadyPhotoNotice, sendReviewRequest } from "@/server/whatsapp/automation";
+import { MAX_OUTGOING_BYTES, OUTGOING_PATH, createOutgoingUpload, outgoingExtension, signedMediaUrl } from "@/server/whatsapp/media";
 import { isNoticeEvent } from "@/lib/stage-notices";
 import { autoStageNotice } from "@/server/production-notices";
 
@@ -277,4 +279,48 @@ export async function markReviewSentAction(kind: "order" | "item", id: string, s
     revalidatePath("/admin/producao");
   }
   return result;
+}
+
+const READY_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/** Foto do produto pronto, passo 1: endereço para o navegador mandar a foto direto para o armazenamento (privado). */
+export async function prepareReadyPhotoAction(
+  orderId: string,
+  input: { fileName: string; contentType: string; size: number },
+): Promise<{ success: true; path: string; uploadUrl: string } | { success: false; error: string }> {
+  if (!(await requireAdmin())) return { success: false, error: "Acesso restrito ao administrador." };
+  if (!READY_PHOTO_TYPES.includes(input.contentType)) return { success: false, error: "Escolha uma foto (JPG, PNG ou WEBP)." };
+  if (!Number.isFinite(input.size) || input.size <= 0) return { success: false, error: "Foto vazia." };
+  if (input.size > MAX_OUTGOING_BYTES) return { success: false, error: "A foto passa de 25 MB. Escolha uma menor." };
+  const order = await findOrderById(orderId);
+  if (!order) return { success: false, error: "Pedido não encontrado." };
+  const created = await createOutgoingUpload(outgoingExtension(input.fileName, input.contentType));
+  if (!created.ok) return { success: false, error: created.error };
+  return { success: true, path: created.path, uploadUrl: created.uploadUrl };
+}
+
+/** Foto do produto pronto, passo 2: guarda no pedido a foto que o navegador acabou de subir. Devolve o endereço para mostrar na tela. */
+export async function saveReadyPhotoAction(orderId: string, path: string): Promise<{ success: true; url: string } | { success: false; error: string }> {
+  if (!(await requireAdmin())) return { success: false, error: "Acesso restrito ao administrador." };
+  if (!OUTGOING_PATH.test(path)) return { success: false, error: "Foto inválida." };
+  const url = await signedMediaUrl(path, 3600);
+  if (!url) return { success: false, error: "A foto não chegou ao armazenamento. Tente de novo." };
+  const saved = await withMutationFallback(async () =>
+    (await setOrderReadyPhoto(orderId, path)) ? ({ success: true as const }) : ({ success: false as const, error: "Pedido não encontrado." }),
+  );
+  if (!saved.success) return saved;
+  await logAdminAction("pedido.foto-pronto", "Order", orderId, {});
+  revalidatePath("/admin/producao");
+  return { success: true, url };
+}
+
+/** Botão "Enviar ao cliente": manda a foto do produto pronto com a mensagem de pedido pronto pelo Conversas (uma vez por pedido). */
+export async function sendReadyPhotoAction(orderId: string): Promise<{ success: true } | { success: false; error: string }> {
+  if (!(await requireAdmin())) return { success: false, error: "Acesso restrito ao administrador." };
+  const sent = await sendReadyPhotoNotice(orderId);
+  if (!sent.ok) return { success: false, error: sent.error };
+  await logAdminAction("pedido.aviso-producao", "Order", orderId, { etapa: "pronto", foto: true, automatico: false });
+  revalidatePath("/admin/producao");
+  revalidatePath("/admin/conversas");
+  return { success: true };
 }

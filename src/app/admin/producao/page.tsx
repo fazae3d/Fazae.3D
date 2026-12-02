@@ -6,6 +6,8 @@ import { withReadFallback } from "@/lib/db-fallback";
 import { db } from "@/server/db";
 import { getStoreRules } from "@/server/store-rules";
 import { STAGE_NOTICES } from "@/lib/stage-notices";
+import { signedMediaUrls } from "@/server/whatsapp/media";
+import { DEFAULT_ORDER_TEMPLATES, getAutomationSettings } from "@/server/repositories/wa-settings-repository";
 import { fallbackOrders, fallbackProducts } from "@/server/demo-fallback";
 import { ProductionBoard, type ProductionCard } from "@/components/admin/production-board";
 import { MobileCollapse } from "@/components/admin/mobile-collapse";
@@ -35,6 +37,14 @@ export default async function AdminProductionPage() {
   );
   const noticeSent = noticed.map((m) => (m.ref ?? "").split(":").slice(1).join(":")).filter(Boolean);
 
+  // Fotos do produto pronto dos pedidos que ainda estão no quadro (endereços temporários de 1 hora, numa chamada só).
+  const photoPaths = orderCards.flatMap((c) => (c.kind === "order" && c.order.readyPhotoPath && c.order.status !== "Entregue" ? [c.order.readyPhotoPath] : []));
+  const signed = await withReadFallback(() => signedMediaUrls(photoPaths), {} as Record<string, string>);
+  const readyPhotos: Record<string, string> = {};
+  for (const c of orderCards) if (c.kind === "order" && c.order.readyPhotoPath && signed[c.order.readyPhotoPath]) readyPhotos[c.id] = signed[c.order.readyPhotoPath];
+  const automation = await withReadFallback(() => getAutomationSettings(), null);
+  const readyTemplate = automation?.orderTemplates.pronto ?? DEFAULT_ORDER_TEMPLATES.pronto;
+
   return (
     <div>
       <div className="mb-8">
@@ -54,6 +64,8 @@ export default async function AdminProductionPage() {
         cards={cards}
         deadlineRules={{ days: rules.production.deadlineBusinessDays, alertDays: rules.production.alertBusinessDays }}
         noticeSent={noticeSent}
+        readyPhotos={readyPhotos}
+        readyTemplate={readyTemplate}
         products={products.map((p) => ({ slug: p.slug, price: p.price, materials: p.materials }))}
       />
     </div>

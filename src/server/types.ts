@@ -107,6 +107,8 @@ export type Order = {
   paymentDueDate?: string;
   /** Quando a pesquisa de avaliação foi marcada como enviada por fora do sistema. */
   reviewSentAt?: string;
+  /** Foto do produto pronto (caminho no armazenamento), anexada na Produção para mandar ao cliente. */
+  readyPhotoPath?: string;
   /** Quando foi marcado como entregue (preenchido a partir da entrega automática do pós-venda). */
   deliveredAt?: string;
   /** True when checkout already deducted stock for this order, so cancelling it must give the stock back. */

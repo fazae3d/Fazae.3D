@@ -97,7 +97,7 @@ export function WhatsAppAutomationForm({ initial, hours }: { initial: WaAutomati
       <div className="admin-card rounded-xl border border-mist p-5">
         <h2 className="text-sm font-semibold">Avisos por etapa da produção</h2>
         <p className="mb-3 mt-1 text-xs text-graphite">
-          Na tela Produção, cada pedido ganha o botão de aviso da etapa em que está (na fila, produção iniciada, pronto). O botão manda a mensagem abaixo pelo Conversas, uma vez por pedido e etapa, mesmo com os avisos de pedido acima desligados. Para o aviso sair sozinho ao mudar a etapa, ligue a opção da etapa em Regras da loja, Automação (todas nascem desligadas).
+          Na tela Produção, cada pedido ganha o botão de aviso da etapa em que está (na fila, produção iniciada, pronto). O botão manda a mensagem abaixo pelo Conversas, uma vez por pedido e etapa, mesmo com os avisos de pedido acima desligados. No pronto, a mensagem vai junto com a foto do produto anexada ao mover o pedido para Finalizado. Para o aviso sair sozinho ao mudar a etapa, ligue a opção da etapa em Regras da loja, Automação (todas nascem desligadas).
         </p>
         <div className="space-y-4">
           {STAGE_NOTICES.map((n) => (

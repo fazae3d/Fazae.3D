@@ -3,7 +3,8 @@ import { getAutomationSettings } from "../repositories/wa-settings-repository";
 import { getWaConfig } from "../repositories/wa-cadence-repository";
 import { findOrderById } from "../repositories/order-repository";
 import { createReviewUrl } from "../review-link";
-import { sendConversationText, startConversation } from "../repositories/whatsapp-repository";
+import { sendConversationMedia, sendConversationText, startConversation } from "../repositories/whatsapp-repository";
+import { signedMediaUrl } from "./media";
 import { renderMessage, isWithinSchedule, DEFAULT_SEND_DAYS } from "@/lib/wa-cadence";
 import { firstName, formatPrice } from "@/lib/format";
 import { isMobilePhone, isOptOutText, normalizePhone, withOptOutNotice } from "@/lib/whatsapp";
@@ -61,9 +62,9 @@ type OrderMessageResult = { ok: true } | { ok: false; error: string };
 async function deliverOrderMessage(
   order: Pick<Order, "id" | "customerName" | "customerPhone" | "total" | "tracking" | "address" | "userEmail">,
   event: OrderEvent,
-  options: { extraCode?: string; force?: boolean } = {},
+  options: { extraCode?: string; force?: boolean; /** Foto (caminho no armazenamento) que vai junto, com a mensagem como legenda. */ photoPath?: string } = {},
 ): Promise<OrderMessageResult> {
-  const { extraCode, force } = options;
+  const { extraCode, force, photoPath } = options;
   try {
     const settings = await getAutomationSettings();
     if (!force && !settings.orderNotifyEnabled) return { ok: false, error: "Os avisos de pedido estão desligados." };
@@ -84,7 +85,15 @@ async function deliverOrderMessage(
     let text = fill(settings.orderTemplates[event], vars);
     if (previous === 0) text = withOptOutNotice(text);
 
-    const sent = await sendConversationText(opened.id, text, { origin: "pedido", ref: `pedido:${order.id}:${event}` });
+    const ref = `pedido:${order.id}:${event}`;
+    let sent;
+    if (photoPath) {
+      const url = await signedMediaUrl(photoPath, 600);
+      if (!url) return { ok: false, error: "Não foi possível ler a foto guardada. Anexe a foto de novo." };
+      sent = await sendConversationMedia(opened.id, { url, kind: "image", caption: text, stored: photoPath }, { origin: "pedido", ref });
+    } else {
+      sent = await sendConversationText(opened.id, text, { origin: "pedido", ref });
+    }
     if (!sent.success) return { ok: false, error: sent.error };
     // O código do Pix vai sozinho, em outra mensagem, para dar para copiar com um toque.
     if (extraCode) await sendConversationText(opened.id, extraCode, { origin: "pedido", ref: `pedido:${order.id}:${event}-codigo` });
@@ -116,6 +125,18 @@ export async function sendProductionNotice(orderId: string, event: NoticeEvent):
   if (!order) return { ok: false, error: "Pedido não encontrado." };
   if (order.status === "Cancelado") return { ok: false, error: "O pedido está cancelado." };
   return deliverOrderMessage(order, event, { force: true });
+}
+
+/**
+ * Produto pronto com foto (botão da tela Produção, nunca sozinho): manda a foto anexada ao pedido com a mensagem "Pedido pronto" como
+ * legenda. Conta como o aviso de pronto do pedido, então sai uma única vez (o aviso só em texto também não sai depois).
+ */
+export async function sendReadyPhotoNotice(orderId: string): Promise<OrderMessageResult> {
+  const order = await findOrderById(orderId);
+  if (!order) return { ok: false, error: "Pedido não encontrado." };
+  if (order.status === "Cancelado") return { ok: false, error: "O pedido está cancelado." };
+  if (!order.readyPhotoPath) return { ok: false, error: "Anexe a foto do produto pronto antes de enviar." };
+  return deliverOrderMessage(order, "pronto", { force: true, photoPath: order.readyPhotoPath });
 }
 
 /** Gancho da mudança de status: avisa pagamento aprovado e pedido enviado (só pedidos do site). */
