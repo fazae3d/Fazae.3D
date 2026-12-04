@@ -10,6 +10,7 @@ import { signedMediaUrls } from "@/server/whatsapp/media";
 import { DEFAULT_ORDER_TEMPLATES, getAutomationSettings } from "@/server/repositories/wa-settings-repository";
 import { fallbackOrders, fallbackProducts } from "@/server/demo-fallback";
 import { ProductionBoard, type ProductionCard } from "@/components/admin/production-board";
+import type { ReadyPhoto } from "@/lib/ready-photos";
 import { MobileCollapse } from "@/components/admin/mobile-collapse";
 import { ProductionItemForm } from "@/components/admin/production-item-form";
 
@@ -38,10 +39,13 @@ export default async function AdminProductionPage() {
   const noticeSent = noticed.map((m) => (m.ref ?? "").split(":").slice(1).join(":")).filter(Boolean);
 
   // Fotos do produto pronto dos pedidos que ainda estão no quadro (endereços temporários de 1 hora, numa chamada só).
-  const photoPaths = orderCards.flatMap((c) => (c.kind === "order" && c.order.readyPhotoPath && c.order.status !== "Entregue" ? [c.order.readyPhotoPath] : []));
-  const signed = await withReadFallback(() => signedMediaUrls(photoPaths), {} as Record<string, string>);
-  const readyPhotos: Record<string, string> = {};
-  for (const c of orderCards) if (c.kind === "order" && c.order.readyPhotoPath && signed[c.order.readyPhotoPath]) readyPhotos[c.id] = signed[c.order.readyPhotoPath];
+  const withPhotos = orderCards.flatMap((c) => (c.kind === "order" && c.order.readyPhotoPaths?.length && c.order.status !== "Entregue" ? [c.order] : []));
+  const signed = await withReadFallback(() => signedMediaUrls(withPhotos.flatMap((o) => o.readyPhotoPaths ?? [])), {} as Record<string, string>);
+  const readyPhotos: Record<string, ReadyPhoto[]> = {};
+  for (const o of withPhotos) {
+    const photos = (o.readyPhotoPaths ?? []).filter((path) => signed[path]).map((path) => ({ path, url: signed[path] }));
+    if (photos.length > 0) readyPhotos[o.id] = photos;
+  }
   const automation = await withReadFallback(() => getAutomationSettings(), null);
   const readyTemplate = automation?.orderTemplates.pronto ?? DEFAULT_ORDER_TEMPLATES.pronto;
 

@@ -116,6 +116,20 @@ export async function signedMediaUrls(paths: string[], seconds = 3600): Promise<
   return out;
 }
 
+/**
+ * Apaga do armazenamento fotos que o painel subiu e depois tirou (ex.: foto do produto pronto removida antes de enviar). Arquivo que
+ * já aparece em alguma mensagem do Conversas fica, porque a conversa ainda mostra ele.
+ */
+export async function deleteUnusedOutgoing(paths: string[]): Promise<void> {
+  const store = storage();
+  const candidates = paths.filter((p) => OUTGOING_PATH.test(p));
+  if (!store || candidates.length === 0) return;
+  const used = await db.waMessage.findMany({ where: { mediaUrl: { in: candidates.map((p) => `${STORED_MEDIA_PREFIX}${p}`) } }, select: { mediaUrl: true } });
+  const keep = new Set(used.map((m) => (m.mediaUrl ?? "").slice(STORED_MEDIA_PREFIX.length)));
+  const remove = candidates.filter((p) => !keep.has(p));
+  if (remove.length > 0) await store.from(WHATSAPP_MEDIA_BUCKET).remove(remove);
+}
+
 /** Arquivos que o painel envia ficam em "out/". O nome é sempre gerado aqui (uuid + extensão), nunca o do arquivo original. */
 export const OUTGOING_PATH = /^out\/[0-9a-f-]{36}\.[a-z0-9]{1,8}$/;
 export const MAX_OUTGOING_BYTES = MAX_BYTES;

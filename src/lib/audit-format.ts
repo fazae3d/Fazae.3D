@@ -309,7 +309,7 @@ export const EVENT_LABELS: Record<string, string> = {
   "pedido.pagamento": "Registrou ou corrigiu um pagamento",
   "pedido.vencimento": "Combinou a data de pagamento do pedido",
   "producao.avaliacao-marcada": "Marcou a avaliação como enviada (por fora)",
-  "pedido.foto-pronto": "Anexou a foto do produto pronto",
+  "pedido.foto-pronto": "Alterou as fotos do produto pronto",
   "producao.avaliacao-desfeita": "Desfez a marcação de avaliação enviada",
   "gasto.cartao": "Informou o cartão de uma compra",
   "pedido.producao": "Alterou a produção do pedido",

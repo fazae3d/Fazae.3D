@@ -53,7 +53,7 @@ function fill(template: string, vars: Record<string, string>) {
 
 type OrderEvent = "pago" | "enviado" | "pix" | "avaliacao" | NoticeEvent;
 
-type OrderMessageResult = { ok: true } | { ok: false; error: string };
+type OrderMessageResult = { ok: true; warning?: string } | { ok: false; error: string };
 
 /**
  * Manda o aviso do pedido pelo WhatsApp (uma única vez por pedido e evento). `force` ignora a chave geral dos avisos de pedido
@@ -62,9 +62,9 @@ type OrderMessageResult = { ok: true } | { ok: false; error: string };
 async function deliverOrderMessage(
   order: Pick<Order, "id" | "customerName" | "customerPhone" | "total" | "tracking" | "address" | "userEmail">,
   event: OrderEvent,
-  options: { extraCode?: string; force?: boolean; /** Foto (caminho no armazenamento) que vai junto, com a mensagem como legenda. */ photoPath?: string } = {},
+  options: { extraCode?: string; force?: boolean; /** Fotos (caminhos no armazenamento) que vão junto; a mensagem é a legenda da primeira. */ photoPaths?: string[] } = {},
 ): Promise<OrderMessageResult> {
-  const { extraCode, force, photoPath } = options;
+  const { extraCode, force, photoPaths = [] } = options;
   try {
     const settings = await getAutomationSettings();
     if (!force && !settings.orderNotifyEnabled) return { ok: false, error: "Os avisos de pedido estão desligados." };
@@ -87,14 +87,24 @@ async function deliverOrderMessage(
 
     const ref = `pedido:${order.id}:${event}`;
     let sent;
-    if (photoPath) {
-      const url = await signedMediaUrl(photoPath, 600);
+    if (photoPaths.length > 0) {
+      const url = await signedMediaUrl(photoPaths[0], 600);
       if (!url) return { ok: false, error: "Não foi possível ler a foto guardada. Anexe a foto de novo." };
-      sent = await sendConversationMedia(opened.id, { url, kind: "image", caption: text, stored: photoPath }, { origin: "pedido", ref });
+      sent = await sendConversationMedia(opened.id, { url, kind: "image", caption: text, stored: photoPaths[0] }, { origin: "pedido", ref });
     } else {
       sent = await sendConversationText(opened.id, text, { origin: "pedido", ref });
     }
     if (!sent.success) return { ok: false, error: sent.error };
+    // As outras fotos vão logo depois, sem legenda (o WhatsApp manda uma foto por mensagem). Cada uma tem a sua chave, para não repetir.
+    let failed = 0;
+    for (let i = 1; i < photoPaths.length; i++) {
+      const url = await signedMediaUrl(photoPaths[i], 600);
+      const extra = url ? await sendConversationMedia(opened.id, { url, kind: "image", stored: photoPaths[i] }, { origin: "pedido", ref: `${ref}-foto${i + 1}` }) : null;
+      if (!extra?.success) failed += 1;
+    }
+    if (failed > 0) {
+      return { ok: true, warning: `A mensagem saiu, mas ${failed} de ${photoPaths.length} foto(s) não foram enviadas. Mande as que faltaram pelo Conversas.` };
+    }
     // O código do Pix vai sozinho, em outra mensagem, para dar para copiar com um toque.
     if (extraCode) await sendConversationText(opened.id, extraCode, { origin: "pedido", ref: `pedido:${order.id}:${event}-codigo` });
     return { ok: true };
@@ -128,15 +138,15 @@ export async function sendProductionNotice(orderId: string, event: NoticeEvent):
 }
 
 /**
- * Produto pronto com foto (botão da tela Produção, nunca sozinho): manda a foto anexada ao pedido com a mensagem "Pedido pronto" como
- * legenda. Conta como o aviso de pronto do pedido, então sai uma única vez (o aviso só em texto também não sai depois).
+ * Produto pronto com fotos (botão da tela Produção, nunca sozinho): manda as fotos anexadas ao pedido, a primeira com a mensagem "Pedido
+ * pronto" como legenda. Conta como o aviso de pronto do pedido, então sai uma única vez (o aviso só em texto também não sai depois).
  */
 export async function sendReadyPhotoNotice(orderId: string): Promise<OrderMessageResult> {
   const order = await findOrderById(orderId);
   if (!order) return { ok: false, error: "Pedido não encontrado." };
   if (order.status === "Cancelado") return { ok: false, error: "O pedido está cancelado." };
-  if (!order.readyPhotoPath) return { ok: false, error: "Anexe a foto do produto pronto antes de enviar." };
-  return deliverOrderMessage(order, "pronto", { force: true, photoPath: order.readyPhotoPath });
+  if (!order.readyPhotoPaths?.length) return { ok: false, error: "Anexe a foto do produto pronto antes de enviar." };
+  return deliverOrderMessage(order, "pronto", { force: true, photoPaths: order.readyPhotoPaths });
 }
 
 /** Gancho da mudança de status: avisa pagamento aprovado e pedido enviado (só pedidos do site). */

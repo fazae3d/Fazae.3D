@@ -7,7 +7,7 @@ import {
   addOrder,
   findOrderById,
   generateOrderId,
-  setOrderReadyPhoto,
+  setOrderReadyPhotos,
   setOrderReviewSent,
   updateOrderProduction,
   type UpdateOrderResult,
@@ -27,7 +27,9 @@ import type { Order, OrderItem, ProductionItem } from "@/server/types";
 import { withMutationFallback } from "@/lib/db-fallback";
 import { logAdminAction } from "@/server/audit";
 import { sendProductionNotice, sendReadyPhotoNotice, sendReviewRequest } from "@/server/whatsapp/automation";
-import { MAX_OUTGOING_BYTES, OUTGOING_PATH, createOutgoingUpload, outgoingExtension, signedMediaUrl } from "@/server/whatsapp/media";
+import { MAX_OUTGOING_BYTES, OUTGOING_PATH, createOutgoingUpload, deleteUnusedOutgoing, outgoingExtension, signedMediaUrls } from "@/server/whatsapp/media";
+import { db } from "@/server/db";
+import { MAX_READY_PHOTOS } from "@/lib/ready-photos";
 import { isNoticeEvent } from "@/lib/stage-notices";
 import { autoStageNotice } from "@/server/production-notices";
 
@@ -299,28 +301,48 @@ export async function prepareReadyPhotoAction(
   return { success: true, path: created.path, uploadUrl: created.uploadUrl };
 }
 
-/** Foto do produto pronto, passo 2: guarda no pedido a foto que o navegador acabou de subir. Devolve o endereço para mostrar na tela. */
-export async function saveReadyPhotoAction(orderId: string, path: string): Promise<{ success: true; url: string } | { success: false; error: string }> {
+/**
+ * Foto do produto pronto, passo 2: guarda no pedido a lista de fotos, na ordem (as que já estavam e as que o navegador acabou de subir).
+ * Fotos tiradas da lista são apagadas do armazenamento. Depois que o aviso de pronto saiu, a lista não muda mais. Devolve os endereços
+ * para mostrar na tela.
+ */
+export async function saveReadyPhotosAction(
+  orderId: string,
+  paths: string[],
+): Promise<{ success: true; photos: { path: string; url: string }[] } | { success: false; error: string }> {
   if (!(await requireAdmin())) return { success: false, error: "Acesso restrito ao administrador." };
-  if (!OUTGOING_PATH.test(path)) return { success: false, error: "Foto inválida." };
-  const url = await signedMediaUrl(path, 3600);
-  if (!url) return { success: false, error: "A foto não chegou ao armazenamento. Tente de novo." };
+  const list = [...new Set(paths)];
+  if (list.length > MAX_READY_PHOTOS) return { success: false, error: `No máximo ${MAX_READY_PHOTOS} fotos por pedido.` };
+  if (list.some((p) => !OUTGOING_PATH.test(p))) return { success: false, error: "Foto inválida." };
+  const order = await findOrderById(orderId);
+  if (!order) return { success: false, error: "Pedido não encontrado." };
+  if (await db.waMessage.findUnique({ where: { ref: `pedido:${orderId}:pronto` }, select: { id: true } })) {
+    return { success: false, error: "As fotos já foram enviadas ao cliente e não mudam mais." };
+  }
+  const urls = await signedMediaUrls(list);
+  if (list.some((p) => !urls[p])) return { success: false, error: "Alguma foto não chegou ao armazenamento. Tente de novo." };
   const saved = await withMutationFallback(async () =>
-    (await setOrderReadyPhoto(orderId, path)) ? ({ success: true as const }) : ({ success: false as const, error: "Pedido não encontrado." }),
+    (await setOrderReadyPhotos(orderId, list)) ? ({ success: true as const }) : ({ success: false as const, error: "Pedido não encontrado." }),
   );
   if (!saved.success) return saved;
-  await logAdminAction("pedido.foto-pronto", "Order", orderId, {});
+  const removed = (order.readyPhotoPaths ?? []).filter((p) => !list.includes(p));
+  try {
+    await deleteUnusedOutgoing(removed);
+  } catch (error) {
+    console.error("[producao] não apagou fotos tiradas", error);
+  }
+  await logAdminAction("pedido.foto-pronto", "Order", orderId, { fotos: list.length });
   revalidatePath("/admin/producao");
-  return { success: true, url };
+  return { success: true, photos: list.map((path) => ({ path, url: urls[path] })) };
 }
 
 /** Botão "Enviar ao cliente": manda a foto do produto pronto com a mensagem de pedido pronto pelo Conversas (uma vez por pedido). */
-export async function sendReadyPhotoAction(orderId: string): Promise<{ success: true } | { success: false; error: string }> {
+export async function sendReadyPhotoAction(orderId: string): Promise<{ success: true; warning?: string } | { success: false; error: string }> {
   if (!(await requireAdmin())) return { success: false, error: "Acesso restrito ao administrador." };
   const sent = await sendReadyPhotoNotice(orderId);
   if (!sent.ok) return { success: false, error: sent.error };
   await logAdminAction("pedido.aviso-producao", "Order", orderId, { etapa: "pronto", foto: true, automatico: false });
   revalidatePath("/admin/producao");
   revalidatePath("/admin/conversas");
-  return { success: true };
+  return { success: true, warning: sent.warning };
 }

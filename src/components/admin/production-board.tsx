@@ -22,6 +22,7 @@ import { addBusinessDays, deadlineStatus } from "@/lib/business-days";
 import { ProductionSaleDialog, type SaleProduct } from "@/components/admin/production-sale-dialog";
 import { ReadyPhotoDialog } from "@/components/admin/ready-photo-dialog";
 import { PhotoViewer } from "@/components/admin/photo-viewer";
+import type { ReadyPhoto } from "@/lib/ready-photos";
 
 export type ProductionCard =
   | { kind: "order"; id: string; order: Order }
@@ -230,7 +231,7 @@ export function ProductionBoard({
   noticeSent: string[];
   deadlineRules: { days: number; alertDays: number };
   /** Pedido -> endereço temporário da foto do produto pronto. */
-  readyPhotos?: Record<string, string>;
+  readyPhotos?: Record<string, ReadyPhoto[]>;
   /** Texto atual da mensagem "Pedido pronto" (Conversas, Ajustes), para a prévia no pop-up da foto. */
   readyTemplate?: string;
 }) {
@@ -256,7 +257,7 @@ export function ProductionBoard({
     setNoticed(noticeSent);
   }
   // Foto do produto pronto: as que vieram do servidor mais as anexadas agora, e o pedido com o pop-up aberto.
-  const [photos, setPhotos] = useState<Record<string, string>>(readyPhotos);
+  const [photos, setPhotos] = useState<Record<string, ReadyPhoto[]>>(readyPhotos);
   const [seenPhotos, setSeenPhotos] = useState(readyPhotos);
   if (seenPhotos !== readyPhotos) {
     setSeenPhotos(readyPhotos);
@@ -382,11 +383,12 @@ export function ProductionBoard({
   }
 
   /**
-   * Pedido finalizado: foto do produto pronto. Sem foto, botão para anexar; com foto, miniatura e botão para mandar ao cliente (abre o
-   * pop-up com a prévia da mensagem). O envio é sempre por clique, nunca sozinho.
+   * Pedido finalizado: fotos do produto pronto. Sem foto, botão para anexar; com fotos, a primeira em miniatura (com "+N" das outras;
+   * o clique abre o carrossel) e botão para mandar ao cliente (abre o pop-up com a prévia da mensagem). O envio é sempre por clique.
    */
   function renderReadyPhoto(order: Order) {
-    const photo = photos[order.id];
+    const list = photos[order.id] ?? [];
+    const photo = list[0]?.url;
     const sent = noticed.includes(`${order.id}:pronto`);
     const open = (e: React.MouseEvent) => {
       e.stopPropagation();
@@ -402,12 +404,15 @@ export function ProductionBoard({
               e.stopPropagation();
               setViewingPhotoId(order.id);
             }}
-            className="self-start cursor-zoom-in"
+            className="relative self-start cursor-zoom-in"
             title="Clique para ampliar"
-            aria-label="Ampliar a foto do produto pronto"
+            aria-label={list.length > 1 ? `Ver as ${list.length} fotos do produto pronto` : "Ampliar a foto do produto pronto"}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={photo} alt="Foto do produto pronto" className="h-16 w-16 rounded border border-mist object-cover" />
+            {list.length > 1 ? (
+              <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">+{list.length - 1}</span>
+            ) : null}
           </button>
         ) : null}
         {sent ? (
@@ -607,11 +612,10 @@ export function ProductionBoard({
         />
       )}
 
-      {viewingPhotoId && photos[viewingPhotoId] ? (
+      {viewingPhotoId && photos[viewingPhotoId]?.length ? (
         <PhotoViewer
-          src={photos[viewingPhotoId]}
+          photos={photos[viewingPhotoId].map((p, i) => ({ src: p.url, downloadHref: `/api/admin/foto-pronto/${encodeURIComponent(viewingPhotoId)}?n=${i + 1}` }))}
           alt="Foto do produto pronto"
-          downloadHref={`/api/admin/foto-pronto/${encodeURIComponent(viewingPhotoId)}`}
           onClose={() => setViewingPhotoId(null)}
         />
       ) : null}
@@ -620,14 +624,15 @@ export function ProductionBoard({
         <ReadyPhotoDialog
           key={photoCard.id}
           order={photoCard.order}
-          photoUrl={photos[photoCard.id]}
+          photos={photos[photoCard.id] ?? []}
           template={readyTemplate}
           alreadySent={noticed.includes(`${photoCard.id}:pronto`)}
           onClose={() => setPhotoOrderId(null)}
-          onSaved={(url) => setPhotos((prev) => ({ ...prev, [photoCard.id]: url }))}
-          onSent={() => {
+          onSaved={(list) => setPhotos((prev) => ({ ...prev, [photoCard.id]: list }))}
+          onSent={(warning) => {
             setNoticed((prev) => [...prev, `${photoCard.id}:pronto`]);
             setPhotoOrderId(null);
+            if (warning) setError(warning);
           }}
         />
       )}

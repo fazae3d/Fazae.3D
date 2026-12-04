@@ -43,7 +43,7 @@ function toOrder(row: OrderRow): Order {
     // Data sem horário: só o dia (o Date cru não pode ir para a tela).
     paymentDueDate: row.paymentDueDate ? row.paymentDueDate.toISOString().slice(0, 10) : undefined,
     reviewSentAt: row.reviewSentAt?.toISOString(),
-    readyPhotoPath: row.readyPhotoPath ?? undefined,
+    readyPhotoPaths: row.readyPhotoPaths.length > 0 ? row.readyPhotoPaths : row.readyPhotoPath ? [row.readyPhotoPath] : [],
   };
 }
 
@@ -574,9 +574,9 @@ export async function setOrderPaymentDueDate(orderId: string, day: string | null
   return result.count > 0;
 }
 
-/** Guarda (ou tira) a foto do produto pronto do pedido. */
-export async function setOrderReadyPhoto(orderId: string, path: string | null): Promise<boolean> {
-  const result = await db.order.updateMany({ where: { id: orderId }, data: { readyPhotoPath: path } });
+/** Guarda a lista de fotos do produto pronto do pedido (substitui a anterior; lista vazia tira todas). */
+export async function setOrderReadyPhotos(orderId: string, paths: string[]): Promise<boolean> {
+  const result = await db.order.updateMany({ where: { id: orderId }, data: { readyPhotoPaths: paths, readyPhotoPath: null } });
   return result.count > 0;
 }
 
