@@ -15,6 +15,7 @@ export {
 } from "@/server/repositories/category-repository";
 export {
   getAllProducts,
+  getCategorySlugsWithVisibleProducts,
   getProduct,
   getProductsByCategory,
   getRelatedProducts,

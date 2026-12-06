@@ -7,7 +7,7 @@ import { WhatsAppFloatButton } from "@/components/whatsapp-float-button";
 import { CartProvider } from "@/contexts/cart-context";
 import { PixDiscountProvider } from "@/contexts/pix-discount-context";
 import { MenuCategoriesProvider } from "@/contexts/menu-categories-context";
-import { getAllCategories } from "@/lib/demo-data";
+import { getAllCategories, getCategorySlugsWithVisibleProducts } from "@/lib/demo-data";
 import { CATEGORIES } from "@/lib/categories";
 import { publicCategories } from "@/lib/visibility";
 import { withReadFallback } from "@/lib/db-fallback";
@@ -76,7 +76,10 @@ export default async function StorefrontLayout({ children }: { children: ReactNo
   );
   const whatsappNumber = await withReadFallback(async () => (await getSettings()).whatsappNumber, undefined);
   const menuCategories = await withReadFallback(
-    async () => publicCategories(await getAllCategories()).map((c) => ({ slug: c.slug, label: c.name })),
+    async () => {
+      const [categories, withProducts] = await Promise.all([getAllCategories(), getCategorySlugsWithVisibleProducts()]);
+      return publicCategories(categories, withProducts).map((c) => ({ slug: c.slug, label: c.name }));
+    },
     CATEGORIES.map((c) => ({ slug: c.slug, label: c.label })),
   );
   return (

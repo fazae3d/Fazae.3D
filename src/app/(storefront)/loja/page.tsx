@@ -4,7 +4,7 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { CatalogView } from "@/components/catalog-view";
 import { getAllCategories, getAllProducts } from "@/lib/demo-data";
 import { withReadFallback } from "@/lib/db-fallback";
-import { publicCategories, publicProducts } from "@/lib/visibility";
+import { categoriesWithVisibleProducts, publicCategories, publicProducts } from "@/lib/visibility";
 import { fallbackCategories, fallbackProducts } from "@/server/demo-fallback";
 
 // Filtros e ordenação (?categoria=, ?ordenar=...) geram a mesma página: o Google deve indexar só a principal.
@@ -22,7 +22,7 @@ export default async function LojaPage() {
     withReadFallback(() => getAllCategories(), fallbackCategories),
   ]);
   const products = publicProducts(allProducts);
-  const categories = publicCategories(allCategories);
+  const categories = publicCategories(allCategories, categoriesWithVisibleProducts(allProducts));
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">

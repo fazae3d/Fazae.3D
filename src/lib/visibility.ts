@@ -12,6 +12,16 @@ export function publicProducts<T extends Pick<Product, "hidden">>(products: T[])
   return products.filter(isPubliclyVisible);
 }
 
-export function publicCategories<T extends { slug: string }>(categories: T[]): T[] {
-  return categories.filter((c) => c.slug !== UNCATEGORIZED_SLUG);
+/**
+ * Categorias que o cliente vê. Com a lista de categorias que têm produto visível, some também a categoria só com rascunhos
+ * (assim uma categoria nova, montada com produtos ocultos, não aparece vazia no menu da loja).
+ */
+export function publicCategories<T extends { slug: string }>(categories: T[], withVisibleProducts?: Iterable<string>): T[] {
+  const allowed = withVisibleProducts ? new Set(withVisibleProducts) : null;
+  return categories.filter((c) => c.slug !== UNCATEGORIZED_SLUG && (!allowed || allowed.has(c.slug)));
+}
+
+/** Categorias que têm ao menos um produto visível. */
+export function categoriesWithVisibleProducts(products: Pick<Product, "hidden" | "categorySlug">[]): string[] {
+  return publicProducts(products).map((p) => p.categorySlug);
 }

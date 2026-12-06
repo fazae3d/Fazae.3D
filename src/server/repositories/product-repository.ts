@@ -35,6 +35,12 @@ export async function getAllProducts(): Promise<Product[]> {
   return rows.map(toProduct);
 }
 
+/** Categorias com ao menos um produto visível (consulta leve, para o menu da loja). */
+export async function getCategorySlugsWithVisibleProducts(): Promise<string[]> {
+  const rows = await db.product.findMany({ where: { hidden: false }, select: { categorySlug: true }, distinct: ["categorySlug"] });
+  return rows.map((r) => r.categorySlug);
+}
+
 export async function getProduct(slug: string): Promise<Product | undefined> {
   if (!slug) return undefined;
   const row = await db.product.findUnique({ where: { slug }, include: { category: true } });
