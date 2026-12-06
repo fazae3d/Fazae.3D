@@ -11,7 +11,16 @@ import { CUSTOMER_SOURCES, customerSourceLabel } from "@/lib/customer-source";
 import { phoneKey } from "@/lib/customer-insights";
 import { normalizePhone } from "@/lib/whatsapp";
 import type { Material, Product } from "@/lib/types";
-import type { OrderStatus, PaymentMethod } from "@/server/types";
+import { INTERNAL_KIND_LABELS, type InternalOrderKind, type OrderStatus, type PaymentMethod } from "@/server/types";
+
+/** O que está sendo lançado: venda normal ou pedido interno (sem valor financeiro, só para não esquecer de produzir). */
+type EntryKind = "venda" | InternalOrderKind;
+
+const ENTRY_KINDS: { value: EntryKind; label: string }[] = [
+  { value: "venda", label: "Venda" },
+  { value: "pessoal", label: INTERNAL_KIND_LABELS.pessoal },
+  { value: "prototipo", label: INTERNAL_KIND_LABELS.prototipo },
+];
 
 type ManualSaleChannel = "presencial" | "whatsapp" | "mercado_livre" | "shopee" | "tiktok_shop";
 
@@ -87,6 +96,8 @@ export function ManualSaleForm({
   channelFees?: ChannelFees;
 }) {
   const router = useRouter();
+  const [kind, setKind] = useState<EntryKind>("venda");
+  const internal = kind !== "venda";
   const [channel, setChannel] = useState<ManualSaleChannel>("presencial");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -98,7 +109,8 @@ export function ManualSaleForm({
   const [productionChoice, setProductionChoice] = useState<boolean | null>(null);
   const [items, setItems] = useState<SaleItem[]>([emptyItem(products)]);
   const hasCustomItem = items.some((item) => item.manual);
-  const suggestProduction = hasCustomItem && status !== "Entregue";
+  // Pedido interno existe para lembrar de produzir: já nasce com produção pendente (dá para desmarcar).
+  const suggestProduction = internal || (hasCustomItem && status !== "Entregue");
   const productionPending = productionChoice ?? suggestProduction;
   // Taxa do marketplace: sugerida pelas Configurações, mas pode ser ajustada (a real muda por anúncio).
   const [feeOverride, setFeeOverride] = useState<string | null>(null);
@@ -112,7 +124,7 @@ export function ManualSaleForm({
   const typedPhoneKey = phoneKey(customerPhone);
   const phoneValid = normalizePhone(customerPhone) !== null;
   const knownByPhone = phoneValid ? customers.find((c) => phoneKey(c.phone) === typedPhoneKey) : undefined;
-  const needsPhone = channel === "presencial" || channel === "whatsapp";
+  const needsPhone = !internal && (channel === "presencial" || channel === "whatsapp");
 
   const handlePhoneChange = (value: string) => {
     setCustomerPhone(value);
@@ -167,7 +179,7 @@ export function ManualSaleForm({
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const shippingCost = parseMoney(shippingInput);
   const units = items.reduce((sum, item) => sum + item.quantity, 0);
-  const marketplace = isMarketplace(channel);
+  const marketplace = !internal && isMarketplace(channel);
   const suggestedFee = marketplace ? computeChannelFee(channelFees[channel], subtotal, units) : 0;
   const parsedOverride = feeOverride === null ? null : Number(feeOverride.replace(",", "."));
   const channelFee = marketplace ? (parsedOverride !== null && Number.isFinite(parsedOverride) ? Math.max(0, parsedOverride) : suggestedFee) : 0;
@@ -176,7 +188,7 @@ export function ManualSaleForm({
     e.preventDefault();
     setError(null);
 
-    if (!customerName.trim()) {
+    if (!customerName.trim() && kind !== "pessoal") {
       setError("Informe o nome do cliente.");
       return;
     }
@@ -199,23 +211,24 @@ export function ManualSaleForm({
 
     setSubmitting(true);
     const result = await createManualSaleAction({
-      channel,
+      internalKind: internal ? kind : undefined,
+      channel: internal ? "presencial" : channel,
       channelFee: marketplace ? round2(channelFee) : undefined,
-      customerName: customerName.trim(),
-      customerPhone: phoneSkipped ? undefined : customerPhone.trim() || undefined,
-      customerSource: !knownByPhone && customerSource ? customerSource : undefined,
-      customerPhoneSkipped: phoneSkipped || undefined,
-      paymentMethod,
+      customerName: customerName.trim() || "Uso interno",
+      customerPhone: phoneSkipped && !internal ? undefined : customerPhone.trim() || undefined,
+      customerSource: !internal && !knownByPhone && customerSource ? customerSource : undefined,
+      customerPhoneSkipped: (!internal && phoneSkipped) || undefined,
+      paymentMethod: internal ? "pix" : paymentMethod,
       status,
       productionPending,
-      shipping: shippingCost > 0 ? shippingCost : undefined,
+      shipping: !internal && shippingCost > 0 ? shippingCost : undefined,
       items: items.map((item) => ({
         productSlug: item.manual ? undefined : item.productSlug,
         customName: item.manual ? item.customName.trim() : undefined,
         material: item.material || undefined,
         color: item.color || undefined,
         quantity: item.quantity,
-        price: item.price,
+        price: internal ? 0 : item.price,
       })),
     });
     setSubmitting(false);
@@ -224,12 +237,42 @@ export function ManualSaleForm({
       setError(result.error);
       return;
     }
-    router.push("/admin/pedidos");
+    router.push(internal && productionPending ? "/admin/producao" : "/admin/pedidos");
     router.refresh();
   };
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+      <div>
+        <p className={labelClass() + " mb-2"}>O que você está lançando</p>
+        <div className="flex flex-wrap gap-2">
+          {ENTRY_KINDS.map((k) => (
+            <button
+              key={k.value}
+              type="button"
+              onClick={() => {
+                setKind(k.value);
+                setProductionChoice(null);
+                // Pedido interno é para produzir: não começa como "Entregue".
+                if (k.value !== "venda" && status === "Entregue") setStatus("Pedido recebido");
+              }}
+              className={`label-caps border px-4 py-2.5 text-[11px] transition-colors ${
+                kind === k.value ? "border-ink bg-ink text-paper" : "border-mist text-graphite hover:border-ink"
+              }`}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+        {internal ? (
+          <p className="mt-2 text-xs text-graphite">
+            Pedido interno não tem valor: fica fora do faturamento, das finanças e do cadastro de clientes, e o cliente não recebe mensagens
+            automáticas. Ele baixa o estoque e os insumos como uma venda e aparece na Produção para seguir o fluxo.
+          </p>
+        ) : null}
+      </div>
+
+      {internal ? null : (
       <div>
         <p className={labelClass() + " mb-2"}>Canal da venda</p>
         <div className="flex flex-wrap gap-2">
@@ -255,6 +298,7 @@ export function ManualSaleForm({
           </p>
         )}
       </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
@@ -270,7 +314,9 @@ export function ManualSaleForm({
             disabled={phoneSkipped}
             className={inputClass(Boolean(customerPhone.trim()) && !phoneValid) + " disabled:opacity-50"}
           />
-          {knownByPhone ? (
+          {internal ? (
+            <p className="text-xs text-graphite">Opcional. Pedido interno não cadastra nem conta compra para o cliente.</p>
+          ) : knownByPhone ? (
             <p className="text-xs text-petrol">
               Cliente já cadastrado: {knownByPhone.name}
               {knownByPhone.source ? ` (veio de ${customerSourceLabel(knownByPhone.source)})` : ""}.
@@ -299,7 +345,7 @@ export function ManualSaleForm({
         </div>
         <div className="flex flex-col gap-1.5">
           <label className={labelClass()} htmlFor="customerName">
-            Nome do cliente
+            {kind === "pessoal" ? "Para quem ou para quê (opcional)" : "Nome do cliente"}
           </label>
           <input
             id="customerName"
@@ -307,6 +353,7 @@ export function ManualSaleForm({
             value={customerName}
             onChange={(e) => handleNameChange(e.target.value)}
             autoComplete="off"
+            placeholder={kind === "pessoal" ? "Uso interno" : undefined}
             className={inputClass()}
           />
           <datalist id="known-customers">
@@ -315,7 +362,7 @@ export function ManualSaleForm({
             ))}
           </datalist>
         </div>
-        {!knownByPhone && phoneValid && !phoneSkipped ? (
+        {!internal && !knownByPhone && phoneValid && !phoneSkipped ? (
           <div className="flex flex-col gap-1.5 sm:col-span-2 sm:max-w-sm">
             <label className={labelClass()} htmlFor="customerSource">
               Como nos conheceu (opcional)
@@ -333,6 +380,7 @@ export function ManualSaleForm({
         ) : null}
       </div>
 
+      {internal ? null : (
       <div>
         <p className={labelClass() + " mb-2"}>Forma de pagamento</p>
         <div className="flex flex-wrap gap-2">
@@ -352,6 +400,7 @@ export function ManualSaleForm({
           ))}
         </div>
       </div>
+      )}
 
       <div className="flex flex-wrap items-end gap-6">
         <div className="flex flex-col gap-1.5 sm:max-w-xs">
@@ -374,13 +423,17 @@ export function ManualSaleForm({
             className="h-4 w-4 accent-ink"
           />
           Produção pendente
-          {productionChoice === null && suggestProduction ? <span className="text-xs text-graphite">(marcada porque tem produto avulso e o pedido não está entregue)</span> : null}
+          {productionChoice === null && suggestProduction ? (
+            <span className="text-xs text-graphite">
+              {internal ? "(pedido interno vai para a Produção)" : "(marcada porque tem produto avulso e o pedido não está entregue)"}
+            </span>
+          ) : null}
         </label>
       </div>
 
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <p className={labelClass()}>Produtos vendidos</p>
+          <p className={labelClass()}>{internal ? "Produtos" : "Produtos vendidos"}</p>
           <div className="flex gap-4">
             <button type="button" onClick={() => addItem(false)} disabled={products.length === 0} className="label-caps text-[11px] text-petrol hover:underline disabled:opacity-40">
               + produto da loja
@@ -471,6 +524,7 @@ export function ManualSaleForm({
                       className={`w-20 ${inputClass()}`}
                     />
                   </div>
+                  {internal ? null : (
                   <div className="flex flex-col gap-1">
                     <span className="label-caps text-[10px] text-graphite">Preço unit. (R$)</span>
                     <input
@@ -482,8 +536,9 @@ export function ManualSaleForm({
                       className={`w-28 ${inputClass()}`}
                     />
                   </div>
+                  )}
                   <span className="ml-auto text-sm text-graphite">
-                    {formatPrice(item.price * item.quantity)}
+                    {internal ? null : formatPrice(item.price * item.quantity)}
                   </span>
                   <button
                     type="button"
@@ -518,6 +573,7 @@ export function ManualSaleForm({
         </div>
       )}
 
+      {internal ? null : (
       <div className="flex flex-wrap items-end gap-4 border-t border-mist pt-4">
         <div className="flex flex-col gap-1.5">
           <label className={labelClass()} htmlFor="shipping">
@@ -542,6 +598,7 @@ export function ManualSaleForm({
           <p className="font-display text-xl">{formatPrice(subtotal + shippingCost)}</p>
         </div>
       </div>
+      )}
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
@@ -551,7 +608,7 @@ export function ManualSaleForm({
           disabled={submitting}
           className="label-caps bg-ink px-8 py-4 text-xs text-paper transition-colors hover:bg-petrol hover:text-ink disabled:opacity-60"
         >
-          {submitting ? "Registrando..." : "Registrar venda"}
+          {submitting ? "Registrando..." : internal ? "Registrar pedido interno" : "Registrar venda"}
         </button>
       </div>
     </form>

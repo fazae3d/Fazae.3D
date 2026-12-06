@@ -28,6 +28,7 @@ function toOrder(row: OrderRow): Order {
     couponCode: row.couponCode ?? undefined,
     shippingMethod: row.shippingMethod ?? undefined,
     paymentFee: row.paymentFee ?? undefined,
+    internalKind: (row.internalKind as Order["internalKind"]) ?? undefined,
     tracking: row.tracking ?? undefined,
     paymentMethod: row.paymentMethod as Order["paymentMethod"],
     paymentStatus: row.paymentStatus as Order["paymentStatus"],
@@ -164,7 +165,8 @@ export async function addOrder(
   });
 
   await consumeRawMaterialsForOrder(order);
-  if (order.customerPhone) {
+  // Pedido interno não é compra: não cadastra nem conta para o cliente no CRM.
+  if (order.customerPhone && !order.internalKind) {
     await upsertCustomerFromContact({
       name: order.customerName ?? "",
       phone: order.customerPhone,
@@ -175,8 +177,12 @@ export async function addOrder(
   return toOrder(created);
 }
 
-export async function getAllOrders(): Promise<Order[]> {
-  const rows = await db.order.findMany({ orderBy: { createdAt: "desc" } });
+/**
+ * Pedidos, do mais novo ao mais antigo. Por padrão sem os internos (sem valor financeiro), para nenhum número de faturamento,
+ * finanças ou lucratividade contar com eles; a lista de pedidos e a Produção pedem includeInternal.
+ */
+export async function getAllOrders(options?: { includeInternal?: boolean }): Promise<Order[]> {
+  const rows = await db.order.findMany({ where: options?.includeInternal ? undefined : { internalKind: null }, orderBy: { createdAt: "desc" } });
   return rows.map(toOrder);
 }
 

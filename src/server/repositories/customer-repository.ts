@@ -32,6 +32,7 @@ function toOrder(row: Prisma.OrderGetPayload<object>): Order {
     couponCode: row.couponCode ?? undefined,
     shippingMethod: row.shippingMethod ?? undefined,
     paymentFee: row.paymentFee ?? undefined,
+    internalKind: (row.internalKind as Order["internalKind"]) ?? undefined,
     tracking: row.tracking ?? undefined,
     paymentMethod: row.paymentMethod as Order["paymentMethod"],
     paymentStatus: row.paymentStatus as Order["paymentStatus"],
@@ -83,7 +84,7 @@ export async function getCustomer(id: string): Promise<Customer | undefined> {
 export async function getAllCustomersWithStats(): Promise<CustomerWithStats[]> {
   const [rows, orderRows] = await Promise.all([
     db.customer.findMany({ orderBy: { name: "asc" } }),
-    db.order.findMany({ select: { customerPhone: true, total: true } }),
+    db.order.findMany({ where: { internalKind: null }, select: { customerPhone: true, total: true } }),
   ]);
 
   const statsByPhone = new Map<string, { orderCount: number; totalSpent: number }>();
@@ -139,7 +140,7 @@ export type UnidentifiedOrder = { id: string; customerName: string; total: numbe
 /** Pedidos de balcão ou WhatsApp sem telefone (não são do site, que já guarda o e-mail): ficam fora do CRM até alguém identificar o cliente. */
 export async function getUnidentifiedOrders(): Promise<UnidentifiedOrder[]> {
   const rows = await db.order.findMany({
-    where: { status: { not: "Cancelado" }, channel: { not: "online" }, OR: [{ customerPhone: null }, { customerPhone: "" }] },
+    where: { status: { not: "Cancelado" }, channel: { not: "online" }, internalKind: null, OR: [{ customerPhone: null }, { customerPhone: "" }] },
     select: { id: true, customerName: true, total: true, createdAt: true, channel: true },
     orderBy: { createdAt: "desc" },
   });
@@ -188,7 +189,7 @@ export async function getCustomerActivity(id: string): Promise<CustomerActivity 
   if (!customer) return undefined;
 
   const [orderRows, requestRows] = await Promise.all([
-    db.order.findMany({ where: { customerPhone: customer.phone }, orderBy: { createdAt: "desc" } }),
+    db.order.findMany({ where: { customerPhone: customer.phone, internalKind: null }, orderBy: { createdAt: "desc" } }),
     db.customOrderRequest.findMany({ where: { phone: customer.phone }, orderBy: { createdAt: "desc" } }),
   ]);
 
@@ -209,7 +210,7 @@ export type CustomerWithMetrics = Customer & { metrics: CustomerMetrics };
 export async function getCustomersWithMetrics(): Promise<CustomerWithMetrics[]> {
   const [rows, orderRows] = await Promise.all([
     db.customer.findMany({ orderBy: { name: "asc" } }),
-    db.order.findMany({ select: { status: true, channel: true, total: true, createdAt: true, customerPhone: true, userEmail: true } }),
+    db.order.findMany({ where: { internalKind: null }, select: { status: true, channel: true, total: true, createdAt: true, customerPhone: true, userEmail: true } }),
   ]);
   const customers = rows.map(toCustomer);
   const metrics = buildCustomerMetrics(

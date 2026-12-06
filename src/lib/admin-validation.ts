@@ -139,6 +139,8 @@ export const manualSaleItemSchema = z
   });
 
 export const manualSaleFormSchema = z.object({
+  /** Pedido interno, sem valor financeiro: "pessoal" ou "prototipo" (protótipo para cliente). Vazio = venda normal. */
+  internalKind: z.enum(["pessoal", "prototipo"]).optional(),
   channel: z.enum(["presencial", "whatsapp", "mercado_livre", "shopee", "tiktok_shop"]),
   /** Só para marketplaces: taxa cobrada pelo canal nesta venda (R$). Vazio = calcula pelas taxas das Configurações. */
   channelFee: z.number("Informe uma taxa válida.").min(0, "A taxa não pode ser negativa.").optional(),

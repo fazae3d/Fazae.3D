@@ -32,7 +32,7 @@ async function loadNavBadges(): Promise<Record<string, number>> {
   if (badgesCache && Date.now() - badgesCache.at < 20_000) return badgesCache.value;
   try {
     const [toShip, quotesSent, unreadChats, inProduction, rules] = await Promise.all([
-      db.order.count({ where: { status: { in: ["Pagamento aprovado", "Em preparação"] }, tracking: null } }),
+      db.order.count({ where: { status: { in: ["Pagamento aprovado", "Em preparação"] }, tracking: null, internalKind: null } }),
       db.quote.count({ where: { status: "enviado" } }),
       db.waConversation.count({ where: { unreadCount: { gt: 0 } } }),
       db.order.findMany({ where: { productionStage: { in: ["inicio", "em_producao"] }, status: { not: "Cancelado" } }, select: { createdAt: true, productionDeadline: true } }),

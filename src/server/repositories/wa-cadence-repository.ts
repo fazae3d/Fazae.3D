@@ -829,7 +829,7 @@ export async function collectAudience(cadence: AudienceCadence, now = new Date()
   if (audience.deliveredOrdersDays) {
     const n = audience.deliveredOrdersDays;
     const orders = await db.order.findMany({
-      where: { customerPhone: { not: null }, deliveredAt: { gte: new Date(now.getTime() - (n + 14) * 86_400_000), lte: new Date(now.getTime() - n * 86_400_000) } },
+      where: { customerPhone: { not: null }, internalKind: null, deliveredAt: { gte: new Date(now.getTime() - (n + 14) * 86_400_000), lte: new Date(now.getTime() - n * 86_400_000) } },
       select: { customerPhone: true, customerName: true },
       take: 500,
     });

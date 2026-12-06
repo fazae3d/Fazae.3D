@@ -254,6 +254,11 @@ model Order {
   productionStage    ProductionStage @default(nao_aplicavel)
   productionDeadline DateTime?
   /**
+   * Pedido interno, sem valor financeiro: "pessoal" (uso da casa) ou "prototipo" (protótipo para cliente). Nulo = venda normal.
+   * Interno vai para a Produção e para a lista de pedidos, mas fica fora de faturamento, finanças, CRM e mensagens ao cliente.
+   */
+  internalKind       String?
+  /**
    * Sinal já recebido, saldo a receber é calculado (total - depositAmount), não armazenado.
    */
   depositAmount      Float           @default(0)

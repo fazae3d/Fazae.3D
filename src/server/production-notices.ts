@@ -2,6 +2,7 @@ import type { ProductionStage } from "@/generated/prisma/client";
 import { stageNoticeFor } from "@/lib/stage-notices";
 import { logAdminAction } from "@/server/audit";
 import { getStoreRules } from "@/server/store-rules";
+import { db } from "@/server/db";
 import { sendProductionNotice } from "@/server/whatsapp/automation";
 
 /**
@@ -12,6 +13,9 @@ export async function autoStageNotice(orderId: string, stage: ProductionStage | 
   const notice = stageNoticeFor(stage);
   if (!notice) return;
   try {
+    // Pedido interno (pessoal ou protótipo) não manda aviso automático ao cliente.
+    const order = await db.order.findUnique({ where: { id: orderId }, select: { internalKind: true } });
+    if (!order || order.internalKind) return;
     const rules = await getStoreRules({ fresh: true });
     if (rules.automation[notice.autoRule]) {
       const sent = await sendProductionNotice(orderId, notice.event);

@@ -17,7 +17,7 @@ import { ProductionItemForm } from "@/components/admin/production-item-form";
 export default async function AdminProductionPage() {
   await requireAdminPage();
   const [orders, productionItems, products] = await Promise.all([
-    withReadFallback(() => getAllOrders(), fallbackOrders),
+    withReadFallback(() => getAllOrders({ includeInternal: true }), fallbackOrders),
     withReadFallback(() => getAllProductionItems(), []),
     withReadFallback(() => getAllProducts(), fallbackProducts),
   ]);

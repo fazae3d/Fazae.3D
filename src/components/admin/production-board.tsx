@@ -3,7 +3,7 @@
 import { orderBalanceDue } from "@/lib/admin-stats";
 import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { Order, ProductionItem } from "@/server/types";
+import { INTERNAL_KIND_LABELS, type Order, type ProductionItem } from "@/server/types";
 import type { ProductionStage } from "@/generated/prisma/client";
 import { formatPrice } from "@/lib/format";
 import { itemSpecs, itemSpecsInline } from "@/lib/order-item";
@@ -320,7 +320,7 @@ export function ProductionBoard({
 
   /** Botão "Enviar pesquisa" (pedido finalizado): manda o link de avaliação pelo Conversas e o card vai para "Avaliação enviada". */
   function renderReview(card: ProductionCard) {
-    if (card.kind !== "order" || card.order.productionStage !== "finalizado") return null;
+    if (card.kind !== "order" || card.order.productionStage !== "finalizado" || card.order.internalKind) return null;
     const id = card.order.id;
     const key = `${id}:avaliacao`;
     if (noticed.includes(key) || card.order.reviewSentAt) return <span className="label-caps text-[10px] text-petrol">Pesquisa enviada</span>;
@@ -351,7 +351,7 @@ export function ProductionBoard({
 
   /** Botão "Avisar cliente": só para pedido que está em produção; depois de enviado vira "Cliente avisado". */
   function renderNotice(card: ProductionCard) {
-    if (card.kind !== "order") return null;
+    if (card.kind !== "order" || card.order.internalKind === "pessoal") return null;
     if (card.order.productionStage === "finalizado") return renderReadyPhoto(card.order);
     const notice = stageNoticeFor(card.order.productionStage);
     if (!notice) return null;
@@ -556,6 +556,7 @@ export function ProductionBoard({
       return (
         <div className="flex flex-col gap-2">
           <p className="text-ink">{order.customerName ?? order.userEmail ?? "Não identificado"}</p>
+          {order.internalKind ? <p className="label-caps text-[10px] text-amber-600">{INTERNAL_KIND_LABELS[order.internalKind]}</p> : null}
           <ul className="flex flex-col gap-1.5">
             {order.items.map((item, index) => {
               const specs = itemSpecs(item, { category: false });
@@ -572,7 +573,7 @@ export function ProductionBoard({
           <p className={cardColumn(card) === "finalizado" ? "text-graphite" : deadlineClass(order.productionDeadline)}>
             {order.productionDeadline ? formatDate(order.productionDeadline) : "Sem prazo"}
           </p>
-          <p className="text-ink">{formatPrice(orderBalanceDue(order))} a receber</p>
+          {order.internalKind ? null : <p className="text-ink">{formatPrice(orderBalanceDue(order))} a receber</p>}
           {renderDeadlineAlert(card)}
           {renderNotice(card)}
           {renderReview(card)}
@@ -725,7 +726,7 @@ export function ProductionBoard({
                       })()}
                     </td>
                     <td className="px-4 py-3">
-                      {card.kind === "order" ? formatPrice(orderBalanceDue(card.order)) : "Sem saldo"}
+                      {card.kind === "order" ? (card.order.internalKind ? INTERNAL_KIND_LABELS[card.order.internalKind] : formatPrice(orderBalanceDue(card.order))) : "Sem saldo"}
                     </td>
                     <td className="px-4 py-3">
                       <Select

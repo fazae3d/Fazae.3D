@@ -90,7 +90,7 @@ function contentForStatus(order: Order): StatusEmailContent | null {
  * (e.g. editing just the tracking code) never re-sends it.
  */
 export async function notifyOrderStatusChange(order: Order, previousStatus: OrderStatus): Promise<void> {
-  if (order.status === previousStatus) return;
+  if (order.status === previousStatus || order.internalKind) return;
   // Aviso por WhatsApp (se estiver ligado em Conversas > Ajustes); nunca lança.
   await notifyOrderWhatsApp(order, previousStatus);
   if (!order.userEmail) return;

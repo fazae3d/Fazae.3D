@@ -32,7 +32,12 @@ export async function createManualSaleAction(input: ManualSaleFormInput): Promis
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   }
-  const { channel, channelFee, customerName, paymentMethod, status, items, productionPending, shipping, customerSource, customerPhoneSkipped } = parsed.data;
+  const { channelFee, paymentMethod, status, items, productionPending, customerSource, customerPhoneSkipped, internalKind } = parsed.data;
+  // Pedido interno: mesmo fluxo de uma venda (estoque, insumos, Produção), mas sem valor, sem canal de venda e sem frete.
+  const internal = Boolean(internalKind);
+  const channel = internal ? "presencial" : parsed.data.channel;
+  const shipping = internal ? 0 : parsed.data.shipping;
+  const customerName = parsed.data.customerName.trim();
 
   // Telefone: é a chave do CRM (recompra, reativação, WhatsApp). Em venda presencial ou de WhatsApp ele é obrigatório, a menos que
   // se marque de propósito que o cliente não quis informar. Fica sempre no formato padrão (55 + DDD + número).
@@ -41,7 +46,7 @@ export async function createManualSaleAction(input: ManualSaleFormInput): Promis
   if (typedPhone && !customerPhone) {
     return { success: false, error: "Telefone inválido. Use o DDD e o número, por exemplo 84 99999-8888." };
   }
-  if ((channel === "presencial" || channel === "whatsapp") && !customerPhone && !customerPhoneSkipped) {
+  if (!internal && (channel === "presencial" || channel === "whatsapp") && !customerPhone && !customerPhoneSkipped) {
     return { success: false, error: "Informe o telefone do cliente (ou marque que ele não quis informar). Sem ele não dá para avisar, cobrar nem chamar de volta." };
   }
 
@@ -62,7 +67,7 @@ export async function createManualSaleAction(input: ManualSaleFormInput): Promis
           material: line.material || "",
           color: line.color || "",
           quantity: line.quantity,
-          price: line.price,
+          price: internal ? 0 : line.price,
         });
         continue;
       }
@@ -83,7 +88,7 @@ export async function createManualSaleAction(input: ManualSaleFormInput): Promis
         material: line.material ?? "",
         color: line.color ?? "",
         quantity: line.quantity,
-        price: line.price,
+        price: internal ? 0 : line.price,
       });
     }
 
@@ -91,7 +96,7 @@ export async function createManualSaleAction(input: ManualSaleFormInput): Promis
 
     // Marketplace: a taxa do canal entra como "taxa" do pedido (mesmo campo da taxa do Mercado Pago), para o lucro sair líquido.
     let paymentFee: number | undefined;
-    if (isMarketplace(channel)) {
+    if (!internal && isMarketplace(channel)) {
       if (channelFee !== undefined) {
         paymentFee = round2(channelFee);
       } else {
@@ -117,6 +122,7 @@ export async function createManualSaleAction(input: ManualSaleFormInput): Promis
       paymentMethod,
       status,
       paymentFee,
+      ...(internalKind ? { internalKind } : {}),
     };
 
     // O estoque é baixado dentro da mesma transação que grava a venda (atômico), e fica marcado como
@@ -124,7 +130,7 @@ export async function createManualSaleAction(input: ManualSaleFormInput): Promis
     try {
       const created = await addOrder(order, { forceProductionPending: productionPending, reserveStock: true });
       // O pedido já cadastra o cliente pelo telefone; aqui só completa a origem ("como nos conheceu"), se ele ainda não tiver.
-      if (customerPhone) await upsertCustomerFromContact({ name: customerName, phone: customerPhone, source: customerSource }).catch(() => null);
+      if (customerPhone && !internal) await upsertCustomerFromContact({ name: customerName, phone: customerPhone, source: customerSource }).catch(() => null);
       return { success: true, order: created };
     } catch (error) {
       if (error instanceof OutOfStockError) return { success: false, error: error.message };
@@ -133,7 +139,10 @@ export async function createManualSaleAction(input: ManualSaleFormInput): Promis
   });
 
   if (result.success) {
-    await logAdminAction("venda.manual", "Order", result.order.id, { canal: channel, cliente: customerName, total: result.order.total, itens: items.length });
+    await logAdminAction(internal ? "pedido.interno" : "venda.manual", "Order", result.order.id, internal
+      ? { tipo: internalKind, cliente: customerName, itens: items.length }
+      : { canal: channel, cliente: customerName, total: result.order.total, itens: items.length });
+    revalidatePath("/admin/producao");
     revalidatePath("/admin/clientes");
     revalidatePath("/admin/pedidos");
     revalidatePath("/admin/estoque");

@@ -115,7 +115,13 @@ export type Order = {
   stockReserved?: boolean;
   /** Taxa do Mercado Pago deste pedido (valor pago menos o líquido recebido). Ausente em pedidos antigos e vendas manuais. */
   paymentFee?: number;
+  /** Pedido interno, sem valor financeiro (pessoal ou protótipo para cliente). Ausente = venda. */
+  internalKind?: InternalOrderKind;
 };
+
+export type InternalOrderKind = "pessoal" | "prototipo";
+
+export const INTERNAL_KIND_LABELS: Record<InternalOrderKind, string> = { pessoal: "Interno pessoal", prototipo: "Protótipo para cliente" };
 
 export type CouponType = "percentual" | "fixo" | "frete-gratis";
 

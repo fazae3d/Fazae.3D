@@ -17,7 +17,7 @@ export async function buildMessageVars(phone: string): Promise<MessageVars> {
   const key = phoneKey(phone);
   const [orders, quotes] = await Promise.all([
     db.order.findMany({
-      where: { customerPhone: { not: null } },
+      where: { customerPhone: { not: null }, internalKind: null },
       orderBy: { createdAt: "desc" },
       take: 400,
       select: { id: true, createdAt: true, status: true, channel: true, items: true, customerPhone: true, userEmail: true },

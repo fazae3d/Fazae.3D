@@ -21,7 +21,7 @@ export default async function NewManualSalePage() {
     <div className="max-w-2xl">
       <PageHeader
         title="Lançar venda"
-        description="Registre vendas feitas presencialmente, pelo WhatsApp ou em marketplaces (Mercado Livre, Shopee, TikTok Shop) para manter estoque e faturamento em dia."
+        description="Registre vendas feitas presencialmente, pelo WhatsApp ou em marketplaces (Mercado Livre, Shopee, TikTok Shop) para manter estoque e faturamento em dia. Para algo que só precisa ser produzido, sem valor, escolha pedido interno."
       />
       <ManualSaleForm
         products={products}

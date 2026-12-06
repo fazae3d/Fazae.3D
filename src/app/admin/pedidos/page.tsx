@@ -17,7 +17,7 @@ import { formatPrice } from "@/lib/format";
 import { CHANNEL_LABELS } from "@/lib/channels";
 import { createReviewUrl } from "@/server/review-link";
 import { firstName } from "@/lib/format";
-import type { Order, OrderStatus } from "@/server/types";
+import { INTERNAL_KIND_LABELS, type Order, type OrderStatus } from "@/server/types";
 import { withReadFallback } from "@/lib/db-fallback";
 import { fallbackOrders, fallbackProducts } from "@/server/demo-fallback";
 
@@ -38,7 +38,7 @@ const TO_RECEIVE = "a-receber";
 /** Venda lançada no painel (não é do site) cujo pagamento ainda não foi confirmado: é essa que o dono marca como paga à mão. */
 function isManualUnpaid(order: Order) {
   return (
-    order.channel !== "online" && order.status !== "Cancelado" && ["pending", "in_process"].includes(order.paymentStatus ?? "pending")
+    !order.internalKind && order.channel !== "online" && order.status !== "Cancelado" && ["pending", "in_process"].includes(order.paymentStatus ?? "pending")
   );
 }
 
@@ -104,14 +104,14 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
   const page = Math.max(1, Number(typeof params.page === "string" ? params.page : "1") || 1);
 
   const [orders, catalog] = await Promise.all([
-    withReadFallback(() => getAllOrders(), fallbackOrders),
+    withReadFallback(() => getAllOrders({ includeInternal: true }), fallbackOrders),
     withReadFallback(() => getAllProducts(), fallbackProducts),
   ]);
   // Miniatura só para quem existe na loja: itens avulsos/personalizados não têm foto e ficam sem.
   const catalogOptions = catalog.filter((p) => !p.hidden).map((p) => ({ slug: p.slug, name: p.name, price: p.price }));
   const photoBySlug = new Map(catalog.filter((p) => p.images && p.images.length > 0).map((p) => [p.slug, p.images![0]]));
   // "A enviar" = já pago, ainda sem código de rastreio e sem ter saído: a fila de trabalho do dia.
-  const toShip = (o: Order) => (o.status === "Pagamento aprovado" || o.status === "Em preparação") && !o.tracking;
+  const toShip = (o: Order) => !o.internalKind && (o.status === "Pagamento aprovado" || o.status === "Em preparação") && !o.tracking;
   const filtered = orders
     .filter((o) => !statusFilter || (statusFilter === TO_SHIP ? toShip(o) : statusFilter === TO_RECEIVE ? isManualUnpaid(o) : o.status === statusFilter))
     .filter((o) => !query || matchesQuery(o, query))
@@ -250,7 +250,11 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
                 <div className="order-1">
                   <p className="mb-1 text-[11px] text-graphite">Pedido</p>
                   <p className="text-base font-semibold tracking-tight">{order.id}</p>
-                  {order.channel !== "online" && (
+                  {order.internalKind ? (
+                    <p className="mt-1.5">
+                      <StatusBadge tone="warning">{INTERNAL_KIND_LABELS[order.internalKind]}</StatusBadge>
+                    </p>
+                  ) : order.channel !== "online" && (
                     <p className="mt-1.5">
                       <StatusBadge>{CHANNEL_LABELS[order.channel]}</StatusBadge>
                     </p>
@@ -264,6 +268,12 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
                     {order.customerPhone ? ` · ${order.customerPhone}` : ""}
                   </p>
                 </div>
+                {order.internalKind ? (
+                <div className="order-4 col-span-2 lg:order-3 lg:col-span-1">
+                  <p className="mb-1 text-[11px] text-graphite">Pagamento</p>
+                  <p className="text-sm text-graphite">Pedido interno, sem valor</p>
+                </div>
+                ) : (
                 <div className="order-4 col-span-2 lg:order-3 lg:col-span-1">
                   <p className="mb-1 text-[11px] text-graphite">Pagamento</p>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -295,11 +305,14 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
                   ) : null}
                   {order.tracking ? <p className="mt-1.5 text-xs text-graphite">Rastreio {order.tracking}</p> : null}
                 </div>
+                )}
                 <div className="order-2 flex flex-col items-end gap-1 text-right lg:order-4">
+                  {order.internalKind ? null : (
                   <div>
                     <p className="mb-1 text-[11px] text-graphite">Total</p>
                     <p className="text-lg font-semibold tracking-tight">{formatPrice(order.total)}</p>
                   </div>
+                  )}
                   <DeleteOrderButton id={order.id} />
                 </div>
               </div>
