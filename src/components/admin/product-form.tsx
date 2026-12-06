@@ -14,6 +14,7 @@ import type { PlaceholderTone } from "@/components/placeholder-photo";
 import type { ProductMutationResult } from "@/server/repositories/product-repository";
 import type { ProductMaterialUsageWithMaterial, RawMaterial } from "@/server/types";
 import { uploadImageAction } from "@/app/actions/upload";
+import { PhotoViewer } from "@/components/admin/photo-viewer";
 import { formatPrice } from "@/lib/format";
 
 const TYPES: { value: Product["type"]; label: string }[] = [
@@ -117,6 +118,9 @@ export function ProductForm({
   const [imageItems, setImageItems] = useState<string[]>(product?.images ?? []);
   const [uploadingIndex, setUploadingIndex] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  /** Foto aberta em tela cheia (posição entre as fotos preenchidas), para revisar antes de publicar. */
+  const [viewingPhoto, setViewingPhoto] = useState<number | null>(null);
+  const filledImages = imageItems.filter(Boolean);
 
   const selectedType = watch("type");
   const watchedMaterials = watch("materials") ?? [];
@@ -644,7 +648,14 @@ export function ProductForm({
         <div className="flex flex-col gap-2">
           {imageItems.map((url, index) => (
             <div key={index} className="flex flex-wrap items-center gap-2">
-              <div className="flex h-12 w-10 shrink-0 items-center justify-center overflow-hidden border border-mist bg-mist/30 text-[9px] text-graphite">
+              <button
+                type="button"
+                disabled={!url}
+                onClick={() => setViewingPhoto(filledImages.indexOf(url))}
+                title={url ? "Clique para ampliar" : undefined}
+                aria-label={url ? `Ampliar a foto ${index + 1}` : "Foto ainda não enviada"}
+                className="flex h-12 w-10 shrink-0 items-center justify-center overflow-hidden border border-mist bg-mist/30 text-[9px] text-graphite enabled:cursor-zoom-in enabled:hover:border-ink"
+              >
                 {url && (
                   <img
                     src={url}
@@ -655,7 +666,7 @@ export function ProductForm({
                     }}
                   />
                 )}
-              </div>
+              </button>
               <input
                 placeholder="https://exemplo.com/foto.jpg"
                 className={`min-w-0 flex-1 ${inputClass()}`}
@@ -705,6 +716,15 @@ export function ProductForm({
           ))}
         </div>
         {uploadError && <p className="mt-2 text-xs text-red-600">{uploadError}</p>}
+        {viewingPhoto !== null && filledImages.length > 0 ? (
+          <PhotoViewer
+            // Fotos do Supabase baixam com ?download (sem isso o navegador só abriria a imagem, por ser outro domínio).
+            photos={filledImages.map((src) => ({ src, downloadHref: src.includes("/storage/v1/object/public/") ? `${src}?download=` : src }))}
+            startIndex={viewingPhoto}
+            alt="Foto do produto"
+            onClose={() => setViewingPhoto(null)}
+          />
+        ) : null}
         {imageItems.length === 0 && (
           <p className="mt-2 text-xs text-graphite">
             Sem fotos, o produto usa uma imagem ilustrativa até que você adicione uma. Clique em
