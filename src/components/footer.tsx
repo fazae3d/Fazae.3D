@@ -37,6 +37,7 @@ const COLUMNS: { title: string; links: { href: string; label: string }[] }[] = [
       { href: "/personalizado", label: "Sob encomenda" },
       { href: "/impressao-3d/natal", label: "Impressão 3D em Natal" },
       { href: "/impressao-3d/parnamirim", label: "Impressão 3D em Parnamirim" },
+      { href: "/impressao-3d/rio-grande-do-norte", label: "Impressão 3D no RN" },
     ],
   },
   {

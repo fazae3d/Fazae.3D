@@ -3,10 +3,12 @@ import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { ButtonLink } from "@/components/button";
 import { SectionHeading } from "@/components/section-heading";
+import { companyAddress } from "@/lib/store-rules";
+import { getStoreRules } from "@/server/store-rules";
 
 export const metadata: Metadata = pageMeta({
   title: "Sobre a Fazaê: impressão 3D feita em Parnamirim/RN",
-  description: "Conheça a Fazaê 3D: produzimos cada peça com impressoras próprias em Parnamirim/RN. Tecnologia, design e criatividade em chaveiros, decoração e peças personalizadas.",
+  description: "Conheça a Fazaê 3D (também procurada como Fazae 3D ou Faz aê 3D): impressão 3D com produção própria em Parnamirim/RN, atendendo Natal e todo o Rio Grande do Norte.",
   path: "/sobre",
 });
 
@@ -72,7 +74,8 @@ const VALUES = [
   },
 ];
 
-export default function SobrePage() {
+export default async function SobrePage() {
+  const { company } = await getStoreRules();
   return (
     <div>
       <section className="relative flex h-72 items-end overflow-hidden bg-ink text-paper sm:h-96">
@@ -100,6 +103,14 @@ export default function SobrePage() {
           <p>
             É sobre criar produtos que tenham uma razão para existir, seja para resolver um problema, transformar
             um ambiente, presentear alguém ou simplesmente trazer algo diferente para o seu dia.
+          </p>
+          <p>
+            A Fazaê 3D é uma loja de impressão 3D do Rio Grande do Norte. Cada peça é impressa com impressoras próprias em{" "}
+            {companyAddress(company)}, e a gente atende Parnamirim, Natal, a Grande Natal e todo o RN, com envio para o Brasil inteiro.
+          </p>
+          <p>
+            O nome vem de &quot;faz aê&quot;, do jeito que a gente fala por aqui. Por isso muita gente escreve Fazae 3D, Faz aê 3D, Fazaí 3D ou
+            Fazai 3D: é tudo a mesma loja, a Fazaê 3D.
           </p>
         </div>
       </section>

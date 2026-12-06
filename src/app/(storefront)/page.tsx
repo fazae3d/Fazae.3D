@@ -68,9 +68,16 @@ const TRUST_BADGES = [
 
 const ESSENCE_TAGLINE = "Criatividade, Tecnologia & Design.";
 
+const HOME_TITLE = "Fazaê 3D | Impressão 3D em Parnamirim, Natal e todo o RN";
+const HOME_DESCRIPTION =
+  "Fazaê 3D: impressão 3D em Parnamirim e Natal/RN. Chaveiros, decoração, brindes e peças personalizadas, prontas ou sob encomenda, com envio para todo o RN e o Brasil.";
+
 export const metadata = {
-  title: { absolute: "Fazaê 3D | Impressão 3D em Natal e Parnamirim: peças prontas e sob encomenda" },
+  title: { absolute: HOME_TITLE },
+  description: HOME_DESCRIPTION,
   alternates: { canonical: "/" },
+  openGraph: { type: "website", locale: "pt_BR", siteName: "Fazaê 3D", title: HOME_TITLE, description: HOME_DESCRIPTION, url: "/", images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Fazaê 3D" }] },
+  twitter: { card: "summary_large_image", title: HOME_TITLE, description: HOME_DESCRIPTION, images: ["/opengraph-image"] },
 };
 
 export const revalidate = 3600;

@@ -14,7 +14,7 @@ import { withReadFallback } from "@/lib/db-fallback";
 import { DEFAULT_PIX_DISCOUNT_PCT } from "@/lib/money";
 import { getSettings } from "@/server/repositories/settings-repository";
 import { WishlistProvider } from "@/contexts/wishlist-context";
-import { SITE_NAME, SITE_URL } from "@/lib/site-config";
+import { BRAND_ALTERNATE_NAMES, RN_CITIES, SITE_NAME, SITE_URL } from "@/lib/site-config";
 import { DEFAULT_RULES, joinNames, publicRules, type StoreRules } from "@/lib/store-rules";
 import { StoreRulesProvider } from "@/contexts/store-rules-context";
 import { getStoreRules } from "@/server/store-rules";
@@ -33,12 +33,15 @@ function organizationJsonLd(rules: StoreRules, whatsappNumber?: string) {
   return {
     "@context": "https://schema.org",
     "@type": "Store",
+    "@id": STORE_ID,
     name: `${SITE_NAME} 3D`,
+    alternateName: BRAND_ALTERNATE_NAMES,
+    slogan: company.tagline,
     legalName: company.legalName,
     url: SITE_URL,
     logo: `${SITE_URL}/logo-email.png`,
     image: `${SITE_URL}/opengraph-image`,
-    description: `Impressão 3D em ${joinNames(localDelivery.cities)}: peças prontas e sob encomenda, do funcional ao decorativo. ${company.tagline}`,
+    description: `Impressão 3D em ${company.city}/${company.state}, com entrega rápida em ${joinNames(localDelivery.cities)} e envio para todo o Rio Grande do Norte e o Brasil: peças prontas e sob encomenda, do funcional ao decorativo. ${company.tagline}`,
     address: {
       "@type": "PostalAddress",
       streetAddress: company.street,
@@ -47,7 +50,16 @@ function organizationJsonLd(rules: StoreRules, whatsappNumber?: string) {
       postalCode: company.zip,
       addressCountry: "BR",
     },
-    areaServed: [...localDelivery.cities.map((name) => ({ "@type": "City", name })), { "@type": "Country", name: "Brasil" }],
+    hasMap: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${company.street}, ${company.city} ${company.state}, ${company.zip}`)}`,
+    areaServed: [
+      ...[...new Set([...localDelivery.cities, ...RN_CITIES])].map((name) => ({ "@type": "City", name })),
+      { "@type": "State", name: "Rio Grande do Norte" },
+      { "@type": "Country", name: "Brasil" },
+    ],
+    knowsAbout: ["Impressão 3D", "Impressão 3D sob encomenda", "Modelagem 3D", "PLA", "PETG", "Chaveiros personalizados", "Brindes personalizados", "Decoração impressa em 3D"],
+    currenciesAccepted: "BRL",
+    paymentAccepted: "Pix, cartão de crédito, boleto",
+    priceRange: "$",
     sameAs: [company.instagramUrl],
     ...(whatsappNumber && /^\d{10,15}$/.test(whatsappNumber)
       ? { telephone: `+${whatsappNumber}`, contactPoint: { "@type": "ContactPoint", contactType: "customer service", telephone: `+${whatsappNumber}`, availableLanguage: "Portuguese", areaServed: "BR", url: `https://wa.me/${whatsappNumber}` } }
@@ -56,11 +68,19 @@ function organizationJsonLd(rules: StoreRules, whatsappNumber?: string) {
   };
 }
 
+/** Identificador fixo da loja nos dados estruturados: as outras páginas (cidades, site) apontam para ele. */
+const STORE_ID = `${SITE_URL}/#loja`;
+
+/** "name" + "alternateName" do site: é o que o Google usa para mostrar o nome do site no resultado e reconhecer as grafias. */
 const WEBSITE_JSON_LD = {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  name: SITE_NAME,
+  "@id": `${SITE_URL}/#site`,
+  name: `${SITE_NAME} 3D`,
+  alternateName: BRAND_ALTERNATE_NAMES,
   url: SITE_URL,
+  inLanguage: "pt-BR",
+  publisher: { "@id": STORE_ID },
   potentialAction: {
     "@type": "SearchAction",
     target: `${SITE_URL}/busca?q={search_term_string}`,

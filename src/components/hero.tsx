@@ -14,13 +14,14 @@ export function Hero() {
       <div className="absolute inset-0 bg-gradient-to-r from-ink via-ink/20 to-transparent sm:via-transparent" />
 
       <div className="relative mx-auto w-full max-w-7xl px-4 pb-10 pt-24 sm:px-6 sm:pb-14 sm:pt-28 lg:px-8">
-        <p className="label-caps animate-slide-up text-xs text-petrol">
-          Impressão 3D &amp; Criatividade
-        </p>
-        <h1 className="font-display animate-slide-up mt-3 max-w-2xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl [animation-delay:0.1s]">
-          COISAS QUE VOCÊ
-          <br />
-          <span className="text-petrol">VAI QUERER TER.</span>
+        {/* O título principal da página (h1) leva o nome da loja e as cidades: é o que o Google lê primeiro. O visual continua o mesmo. */}
+        <h1>
+          <span className="label-caps animate-slide-up block text-xs text-petrol">Fazaê 3D · Impressão 3D em Parnamirim e Natal/RN</span>
+          <span className="font-display animate-slide-up mt-3 block max-w-2xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl [animation-delay:0.1s]">
+            COISAS QUE VOCÊ
+            <br />
+            <span className="text-petrol">VAI QUERER TER.</span>
+          </span>
         </h1>
         <p className="animate-slide-up mt-4 max-w-lg text-base text-paper/80 [animation-delay:0.2s]">
           Peças funcionais, decorativas e criativas produzidas em 3D, com design, personalidade e

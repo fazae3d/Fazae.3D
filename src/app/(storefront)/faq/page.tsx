@@ -5,15 +5,44 @@ import { Accordion } from "@/components/accordion";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { JsonLd } from "@/components/json-ld";
 import { getStoreRules } from "@/server/store-rules";
+import { companyAddress, joinNames, type StoreRules } from "@/lib/store-rules";
 
 export const metadata: Metadata = pageMeta({
   title: "Perguntas frequentes",
-  description: "Dúvidas sobre prazo de entrega, pagamento, peças sob encomenda, trocas e devoluções na Fazaê 3D? Veja as respostas.",
+  description: "Onde fica a Fazaê 3D, se atende Natal, Parnamirim e todo o RN, prazos, pagamento, peças sob encomenda e trocas. Veja as respostas.",
   path: "/faq",
 });
 
-function buildFaqItems(returnDays: number) {
+function buildFaqItems(returnDays: number, rules: StoreRules) {
+  const address = `${companyAddress(rules.company)}, CEP ${rules.company.zip}`;
+  const localCities = joinNames(rules.localDelivery.cities);
   return [
+  {
+    title: "Onde fica a Fazaê 3D?",
+    plainAnswer: `A Fazaê 3D fica em ${address}. As peças são impressas ali mesmo, com impressoras próprias. A compra é feita pelo site e o atendimento é pelo WhatsApp.`,
+    content: `A Fazaê 3D fica em ${address}. As peças são impressas ali mesmo, com impressoras próprias. A compra é feita pelo site e o atendimento é pelo WhatsApp.`,
+  },
+  {
+    title: "Vocês fazem impressão 3D em Natal, Parnamirim e no resto do RN?",
+    plainAnswer: `Sim. Em ${localCities} a entrega é rápida, feita pela própria loja. Para as demais cidades do Rio Grande do Norte, como Mossoró, Caicó, Macaíba e São Gonçalo do Amarante, e para todo o Brasil, enviamos pelos Correios ou transportadora.`,
+    content: (
+      <>
+        Sim. Em {localCities} a entrega é rápida, feita pela própria loja. Para as demais cidades do Rio Grande do Norte, como Mossoró,
+        Caicó, Macaíba e São Gonçalo do Amarante, e para todo o Brasil, enviamos pelos Correios ou transportadora. Veja{" "}
+        <Link href="/impressao-3d/rio-grande-do-norte" className="text-petrol hover:underline">
+          impressão 3D no RN
+        </Link>
+        .
+      </>
+    ),
+  },
+  {
+    title: "Fazaê, Fazae, Faz aê ou Fazaí 3D: é a mesma loja?",
+    plainAnswer:
+      "É. O nome certo é Fazaê 3D, de \"faz aê\", mas muita gente procura como Fazae 3D, Faz aê 3D, Fazaí 3D ou Fazai 3D. O site oficial é fazae3d.com.br e o Instagram é @fazae.3d.",
+    content:
+      "É. O nome certo é Fazaê 3D, de \"faz aê\", mas muita gente procura como Fazae 3D, Faz aê 3D, Fazaí 3D ou Fazai 3D. O site oficial é fazae3d.com.br e o Instagram é @fazae.3d.",
+  },
   {
     title: "Vocês fabricam as peças ou revendem?",
     plainAnswer:
@@ -107,7 +136,7 @@ function buildFaqItems(returnDays: number) {
 
 export default async function FaqPage() {
   const rules = await getStoreRules();
-  const faqItems = buildFaqItems(rules.storefront.returnDays);
+  const faqItems = buildFaqItems(rules.storefront.returnDays, rules);
   const faqJsonLd = {
     "@context": "https://schema.org",
     "@type": "FAQPage",

@@ -9,6 +9,7 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: Metadata
   { path: "/personalizado", priority: 0.8, changeFrequency: "weekly" },
   { path: "/impressao-3d/natal", priority: 0.8, changeFrequency: "monthly" },
   { path: "/impressao-3d/parnamirim", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/impressao-3d/rio-grande-do-norte", priority: 0.8, changeFrequency: "monthly" },
   { path: "/guias", priority: 0.6, changeFrequency: "weekly" },
   { path: "/guias/pla-ou-petg-qual-material-escolher", priority: 0.6, changeFrequency: "monthly" },
   { path: "/guias/presentes-personalizados-em-3d", priority: 0.6, changeFrequency: "monthly" },
