@@ -46,7 +46,8 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/admin/o
         ]
       : [],
     discount: 0,
-    shipping: 0,
+    // Frete padrão das Regras da loja (R$ 10 de início): já vem cobrado para não ser esquecido; marcar "Frete grátis" zera.
+    shipping: quoteRules.shippingFee,
     validUntil: validityFromNow(quoteRules.validityDays),
     deliveryTime: quoteRules.deliveryText,
     paymentTerms: quoteRules.paymentText,

@@ -57,7 +57,7 @@ export type StoreRules = {
     /** Mensagem de cobrança do saldo de um pedido (botão Cobrar em Finanças, A receber). */
     chargeMessage: string;
   };
-  quote: { validityDays: number; deliveryText: string; paymentText: string; notesText: string; whatsappText: string };
+  quote: { validityDays: number; shippingFee: number; deliveryText: string; paymentText: string; notesText: string; whatsappText: string };
   production: { deadlineBusinessDays: number; alertBusinessDays: number };
   owner: { email: string };
   texts: { whatsappMessage: string; customOrderIntro: string };
@@ -97,6 +97,7 @@ export const DEFAULT_RULES: StoreRules = {
   finance: { growthMultiplier: 5, growthMonths: 12, autoPayInstallments: true, dueSoonDays: 3, receivableLateDays: 7, meiAnnualLimit: 81000, chargeMessage: DEFAULT_CHARGE_MESSAGE },
   quote: {
     validityDays: 7,
+    shippingFee: 10,
     deliveryText: "7 a 10 dias úteis após a confirmação do pagamento.",
     paymentText: "Pix ou cartão de crédito. Para iniciar a produção pedimos 50% de sinal; o restante é pago antes do envio ou da retirada.",
     notesText:
@@ -297,6 +298,15 @@ export const RULE_FIELDS: FieldSpec[] = [
   { path: "finance.autoPayInstallments", group: "financas", label: "Parcela vencida conta como paga sozinha", hint: "Ligado: no dia do vencimento a parcela sai do caixa automaticamente. Desligado: ela fica “vencida” até você marcar como paga em Finanças (Contas do mês), e só então sai do caixa.", kind: "toggle" },
 
   { path: "quote.validityDays", group: "orcamento", label: "Validade", kind: "number", min: 1, max: 90, integer: true, unit: "dias" },
+  {
+    path: "quote.shippingFee",
+    group: "orcamento",
+    label: "Frete",
+    hint: "Já vem preenchido em todo orçamento novo, para não esquecer de cobrar. Dá para mudar em cada orçamento ou marcar frete grátis.",
+    kind: "money",
+    min: 0,
+    max: 500,
+  },
   {
     path: "production.deadlineBusinessDays",
     group: "producao",

@@ -487,7 +487,15 @@ export function QuoteForm({
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <dt className="text-graphite">Frete</dt>
                 <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium">
-                  <input type="checkbox" checked={freeShipping} onChange={(e) => setFreeShipping(e.target.checked)} className="h-4 w-4 accent-ink" />
+                  <input
+                    type="checkbox"
+                    checked={freeShipping}
+                    onChange={(e) => {
+                      setFreeShipping(e.target.checked);
+                      if (e.target.checked && parseMoney(shippingOriginalInput) === 0 && parseMoney(shippingInput) > 0) setShippingOriginalInput(shippingInput);
+                    }}
+                    className="h-4 w-4 accent-ink"
+                  />
                   Frete grátis
                 </label>
               </div>
