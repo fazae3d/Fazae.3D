@@ -1,6 +1,6 @@
 import { db } from "../db";
 import type { Prisma } from "@/generated/prisma/client";
-import type { Quote, QuoteItem, QuoteStatus } from "@/lib/quote";
+import { computeQuoteTotals, quoteItemsFromOrder, type OrderLineForQuote, type Quote, type QuoteItem, type QuoteStatus } from "@/lib/quote";
 
 type Row = Prisma.QuoteGetPayload<object>;
 
@@ -130,6 +130,31 @@ export async function setQuoteStatus(id: string, status: QuoteStatus, loss?: Quo
       },
     }),
   );
+}
+
+/**
+ * Pedido editado: o orçamento que virou esse pedido acompanha (itens, quantidades, preços, frete, desconto e total), mesmo já fechado.
+ * Frete cobrado no pedido desliga o "frete grátis" do orçamento; frete zero mantém como estava. Devolve o número do orçamento, se havia.
+ */
+export async function syncQuoteFromOrder(orderId: string, order: { items: OrderLineForQuote[]; shipping: number; discount: number }): Promise<number | null> {
+  const row = await db.quote.findFirst({ where: { linkedOrderId: orderId } });
+  if (!row) return null;
+  const items = quoteItemsFromOrder(order.items, row.items as unknown as QuoteItem[]);
+  const totals = computeQuoteTotals(items, order.discount, order.shipping);
+  const freeShipping = totals.shipping > 0 ? false : row.freeShipping;
+  await db.quote.update({
+    where: { id: row.id },
+    data: {
+      items: JSON.parse(JSON.stringify(items)) as Prisma.InputJsonValue,
+      subtotal: totals.subtotal,
+      discount: totals.discount,
+      shipping: totals.shipping,
+      freeShipping,
+      ...(freeShipping ? {} : { shippingOriginal: 0 }),
+      total: totals.total,
+    },
+  });
+  return row.number;
 }
 
 export async function linkQuoteToOrder(id: string, orderId: string): Promise<void> {

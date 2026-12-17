@@ -1,4 +1,5 @@
 import { round2 } from "@/lib/money";
+import { slugify } from "@/lib/slug";
 import { DEFAULT_QUOTE_WHATSAPP_TEXT } from "@/lib/store-rules";
 import { storeDayKey, toStoreTime } from "@/lib/store-time";
 
@@ -111,6 +112,41 @@ export const DEFAULT_QUOTE_NOTES =
 /** "ORC-0007" */
 export function quoteNumberLabel(number: number) {
   return `ORC-${String(number).padStart(4, "0")}`;
+}
+
+/** Item de pedido, só o que o orçamento precisa (evita importar os tipos do servidor aqui). */
+export type OrderLineForQuote = { productSlug: string; name: string; material?: string; color?: string; quantity: number; price: number };
+
+/**
+ * Pedido editado depois de fechar o orçamento (upgrade, item a mais, troca de preço): os itens do pedido passam a ser os do orçamento.
+ * Cada linha reaproveita o item antigo equivalente (mesmo produto do catálogo ou mesma descrição) para não perder os detalhes escritos
+ * no orçamento; linha nova usa material e cor como detalhes.
+ */
+export function quoteItemsFromOrder(lines: OrderLineForQuote[], previous: QuoteItem[]): QuoteItem[] {
+  const pool = [...previous];
+  return lines.map((line) => {
+    const catalogSlug = line.productSlug.startsWith("avulso-") ? undefined : line.productSlug;
+    // Mesmo item: produto do catálogo igual, código "avulso-" que nasceu da descrição do orçamento, ou a mesma descrição.
+    const fromQuote = (q: QuoteItem) => `avulso-${slugify(q.description)}`.slice(0, 67);
+    const idx = pool.findIndex(
+      (q) =>
+        (catalogSlug && q.productSlug === catalogSlug) ||
+        (!catalogSlug && line.productSlug.slice(0, 67) === fromQuote(q)) ||
+        q.description.trim().toLowerCase() === line.name.trim().toLowerCase(),
+    );
+    const old = idx >= 0 ? pool.splice(idx, 1)[0] : undefined;
+    const specs = [line.material, line.color].map((s) => (s ?? "").trim()).filter(Boolean).join(" · ");
+    // Ao virar pedido, os detalhes do orçamento vão para o campo "material": se não mudou, mantém o texto original.
+    const details = old && (!specs || specs === (old.details ?? "").trim()) ? old.details : specs || undefined;
+    return {
+      ...(old ?? {}),
+      description: line.name,
+      ...(details ? { details } : { details: undefined }),
+      quantity: line.quantity,
+      unitPrice: round2(line.price),
+      ...(catalogSlug ? { productSlug: catalogSlug } : { productSlug: undefined }),
+    };
+  });
 }
 
 export function computeQuoteTotals(items: Pick<QuoteItem, "quantity" | "unitPrice">[], discount: number, shipping: number) {

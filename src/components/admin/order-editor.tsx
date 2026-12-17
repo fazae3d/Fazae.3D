@@ -110,12 +110,13 @@ export function OrderEditor({ order, catalog }: { order: EditableOrder; catalog:
       setError(result.error);
       return;
     }
+    const quoteNote = result.quoteNumber ? ` O orçamento ORC-${String(result.quoteNumber).padStart(4, "0")} também foi atualizado.` : "";
     toast(
-      result.balanceDue > 0
+      (result.balanceDue > 0
         ? `Pedido atualizado: novo total ${formatPrice(result.total)}, falta receber ${formatPrice(result.balanceDue)}.`
         : result.overpaid > 0
           ? `Pedido atualizado: novo total ${formatPrice(result.total)}. O cliente pagou ${formatPrice(result.overpaid)} a mais.`
-          : `Pedido atualizado: novo total ${formatPrice(result.total)}.`,
+          : `Pedido atualizado: novo total ${formatPrice(result.total)}.`) + quoteNote,
     );
     setOpen(false);
     router.refresh();

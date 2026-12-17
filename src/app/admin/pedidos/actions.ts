@@ -22,6 +22,7 @@ import { withMutationFallback } from "@/lib/db-fallback";
 import { notifyOrderStatusChange } from "@/lib/order-notifications";
 import { logAdminAction } from "@/server/audit";
 import { autoStageNotice } from "@/server/production-notices";
+import { syncQuoteFromOrder } from "@/server/repositories/quote-repository";
 
 const VALID_STATUSES: OrderStatus[] = [
   "Pedido recebido",
@@ -86,7 +87,7 @@ const editOrderSchema = z.object({
 });
 
 export type EditOrderInput = z.input<typeof editOrderSchema>;
-export type EditOrderResult = { success: true; total: number; balanceDue: number; overpaid: number } | { success: false; error: string };
+export type EditOrderResult = { success: true; total: number; balanceDue: number; overpaid: number; quoteNumber?: number | null } | { success: false; error: string };
 
 /** Edita itens, preços, frete e desconto de um pedido lançado. Itens do catálogo seguem o nome e a categoria do cadastro; o preço é o que for digitado. */
 export async function updateOrderDetailsAction(orderId: string, input: EditOrderInput): Promise<EditOrderResult> {
@@ -125,13 +126,20 @@ export async function updateOrderDetailsAction(orderId: string, input: EditOrder
       frete: shipping,
       desconto: discount,
     });
-    return { success: true as const, total: updated.order.total, balanceDue: updated.balanceDue, overpaid: updated.overpaid };
+    // O orçamento que gerou o pedido acompanha a edição (upgrade, item a mais), para o cliente ver o valor certo no link e no PDF.
+    const quoteNumber = await syncQuoteFromOrder(orderId, updated.order).catch((error) => {
+      console.error("[pedido.editar] não deu para atualizar o orçamento", error);
+      return null;
+    });
+    if (quoteNumber) await logAdminAction("orcamento.atualizado-pelo-pedido", "Order", orderId, { orcamento: quoteNumber, total: updated.order.total });
+    return { success: true as const, total: updated.order.total, balanceDue: updated.balanceDue, overpaid: updated.overpaid, quoteNumber };
   });
   if (result.success) {
     revalidatePath("/admin/pedidos");
     revalidatePath("/admin/producao");
     revalidatePath("/admin/financas");
     revalidatePath("/admin");
+    if (result.quoteNumber) revalidatePath("/admin/orcamentos", "layout");
   }
   return result;
 }
